@@ -1,0 +1,417 @@
+import 'dart:convert';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../api/api_client.dart';
+import '../../api/api_exception.dart';
+import '../../api/games_api.dart';
+import '../../api/models.dart';
+import '../../state/session_store.dart';
+import '../../theme/palette.dart';
+import 'round_modules.dart';
+
+/// Create or edit a game: metadata + rounds playlist.
+/// Pops `true` when saved so callers can refresh.
+class GameEditorPage extends StatefulWidget {
+  const GameEditorPage({
+    super.key,
+    required this.apiClient,
+    required this.store,
+    this.game,
+  });
+
+  final ApiClient apiClient;
+  final SessionStore store;
+
+  /// Null = create mode.
+  final Game? game;
+
+  @override
+  State<GameEditorPage> createState() => _GameEditorPageState();
+}
+
+class _RoundDraft {
+  _RoundDraft({required this.module, String configJson = ''})
+    : configController = TextEditingController(text: configJson),
+      customModuleController = TextEditingController(text: module);
+
+  String module;
+  final TextEditingController configController;
+  final TextEditingController customModuleController;
+
+  void dispose() {
+    configController.dispose();
+    customModuleController.dispose();
+  }
+}
+
+class _GameEditorPageState extends State<GameEditorPage> {
+  late final GamesApi _api = GamesApi(widget.apiClient);
+  late final TextEditingController _slug = TextEditingController(
+    text: widget.game?.slug ?? '',
+  );
+  late final TextEditingController _title = TextEditingController(
+    text: widget.game?.title ?? '',
+  );
+  late final TextEditingController _description = TextEditingController(
+    text: widget.game?.description ?? '',
+  );
+  late bool _isPublic = widget.game?.isPublic ?? false;
+  late final List<_RoundDraft> _rounds = [
+    for (final r in widget.game?.rounds ?? const <RoundSpec>[])
+      _RoundDraft(
+        module: r.module,
+        configJson: r.config.isEmpty
+            ? ''
+            : const JsonEncoder.withIndent('  ').convert(r.config),
+      ),
+  ];
+
+  bool _busy = false;
+  String? _error;
+
+  bool get _isEdit => widget.game != null;
+
+  @override
+  void dispose() {
+    _slug.dispose();
+    _title.dispose();
+    _description.dispose();
+    for (final r in _rounds) {
+      r.dispose();
+    }
+    super.dispose();
+  }
+
+  /// Validates fields and builds the rounds payload; sets [_error] on fail.
+  List<RoundSpec>? _buildRounds() {
+    final rounds = <RoundSpec>[];
+    for (var i = 0; i < _rounds.length; i++) {
+      final draft = _rounds[i];
+      if (draft.module.trim().isEmpty) {
+        setState(() => _error = 'Раунд ${i + 1}: выберите модуль.');
+        return null;
+      }
+      Map<String, dynamic> config = const {};
+      final raw = draft.configController.text.trim();
+      if (raw.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(raw);
+          if (decoded is! Map<String, dynamic>) {
+            setState(
+              () => _error =
+                  'Раунд ${i + 1}: config должен быть JSON-объектом.',
+            );
+            return null;
+          }
+          config = decoded;
+        } on FormatException {
+          setState(
+            () => _error = 'Раунд ${i + 1}: некорректный JSON в config.',
+          );
+          return null;
+        }
+      }
+      rounds.add(RoundSpec(module: draft.module.trim(), config: config));
+    }
+    return rounds;
+  }
+
+  Future<void> _save() async {
+    final token = widget.store.hostToken;
+    if (token == null) {
+      setState(() => _error = 'Нужен вход ведущего.');
+      return;
+    }
+    final title = _title.text.trim();
+    final slug = _slug.text.trim();
+    if (title.isEmpty) {
+      setState(() => _error = 'Введите название игры.');
+      return;
+    }
+    if (!_isEdit && !RegExp(r'^[a-z0-9][a-z0-9_-]*$').hasMatch(slug)) {
+      setState(
+        () => _error =
+            'Slug: латиница в нижнем регистре, цифры, дефис и подчёркивание.',
+      );
+      return;
+    }
+    final rounds = _buildRounds();
+    if (rounds == null) return;
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (_isEdit) {
+        await _api.update(
+          widget.game!.id,
+          token: token,
+          title: title,
+          description: _description.text.trim(),
+          isPublic: _isPublic,
+          rounds: rounds,
+        );
+      } else {
+        await _api.create(
+          token: token,
+          slug: slug,
+          title: title,
+          description: _description.text.trim(),
+          isPublic: _isPublic,
+          rounds: rounds,
+        );
+      }
+      if (mounted) Navigator.of(context).pop(true);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.userMessage);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _addRound() {
+    setState(() => _rounds.add(_RoundDraft(module: '')));
+  }
+
+  void _removeRound(int index) {
+    setState(() {
+      _rounds.removeAt(index).dispose();
+    });
+  }
+
+  void _moveRound(int index, int delta) {
+    final target = index + delta;
+    if (target < 0 || target >= _rounds.length) return;
+    setState(() {
+      final draft = _rounds.removeAt(index);
+      _rounds.insert(target, draft);
+    });
+  }
+
+  Future<void> _pickModule(int index) async {
+    final draft = _rounds[index];
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppPalette.nightSurface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(
+              'Модуль раунда',
+              style: Theme.of(sheetContext).textTheme.titleLarge,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            for (final m in knownRoundModules)
+              ListTile(
+                title: Text(m.title),
+                subtitle: Text('${m.id} · ${m.configHint}'),
+                onTap: () => Navigator.of(sheetContext).pop(m.id),
+              ),
+            ListTile(
+              leading: const Icon(Icons.tune),
+              title: const Text('Другой модуль…'),
+              subtitle: const Text('Ввести id вручную'),
+              onTap: () => Navigator.of(sheetContext).pop(''),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null) return;
+    setState(() {
+      draft.module = picked;
+      draft.customModuleController.text = picked;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_isEdit ? '✏️ Изменить игру' : '✏️ Новая игра'),
+      ),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: _title,
+                  decoration: const InputDecoration(
+                    labelText: 'Название',
+                    hintText: 'Новогодняя вечеринка',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _slug,
+                  enabled: !_isEdit,
+                  decoration: InputDecoration(
+                    labelText: 'Slug (латиницей)',
+                    hintText: 'ny-party-1',
+                    helperText: _isEdit ? 'Slug нельзя изменить' : null,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _description,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Описание (необязательно)',
+                  ),
+                ),
+                const SizedBox(height: 4),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Публичная игра'),
+                  subtitle: const Text('Видна другим ведущим в библиотеке'),
+                  value: _isPublic,
+                  onChanged: _busy
+                      ? null
+                      : (v) => setState(() => _isPublic = v),
+                ),
+                const SizedBox(height: 8),
+                Text('Плейлист раундов', style: theme.textTheme.titleLarge),
+                const SizedBox(height: 4),
+                Text(
+                  'Раунды играются по порядку. Config — JSON с настройками '
+                  'модуля (таймеры, вопросы, очки).',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.festive.snowMuted,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                for (var i = 0; i < _rounds.length; i++)
+                  _roundCard(theme, i),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _addRound,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Добавить раунд'),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    _error!,
+                    style: TextStyle(color: theme.colorScheme.error),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: _busy ? null : _save,
+                  child: _busy
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(_isEdit ? 'Сохранить' : 'Создать игру'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _roundCard(ThemeData theme, int index) {
+    final draft = _rounds[index];
+    final info = roundModuleById(draft.module);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text('${index + 1}', style: theme.textTheme.titleLarge),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: InkWell(
+                    onTap: _busy ? null : () => _pickModule(index),
+                    child: InputDecorator(
+                      decoration: const InputDecoration(
+                        labelText: 'Модуль',
+                        isDense: true,
+                      ),
+                      child: Text(
+                        draft.module.isEmpty
+                            ? 'Выбрать модуль…'
+                            : info?.title ?? draft.module,
+                      ),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Выше',
+                  onPressed: index == 0 || _busy
+                      ? null
+                      : () => _moveRound(index, -1),
+                  icon: const Icon(Icons.arrow_upward, size: 18),
+                ),
+                IconButton(
+                  tooltip: 'Ниже',
+                  onPressed: index == _rounds.length - 1 || _busy
+                      ? null
+                      : () => _moveRound(index, 1),
+                  icon: const Icon(Icons.arrow_downward, size: 18),
+                ),
+                IconButton(
+                  tooltip: 'Убрать раунд',
+                  onPressed: _busy ? null : () => _removeRound(index),
+                  icon: const Icon(Icons.close, size: 18),
+                ),
+              ],
+            ),
+            if (draft.module.isNotEmpty && info == null) ...[
+              const SizedBox(height: 8),
+              TextField(
+                decoration: const InputDecoration(
+                  labelText: 'Id модуля',
+                  isDense: true,
+                ),
+                controller: draft.customModuleController,
+                onChanged: (v) => draft.module = v,
+              ),
+            ],
+            if (info != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                'Настройки: ${info.configHint}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.festive.snowMuted,
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
+            TextField(
+              controller: draft.configController,
+              maxLines: null,
+              minLines: 1,
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+              decoration: const InputDecoration(
+                labelText: 'Config (JSON, необязательно)',
+                hintText: '{"timers": {"input": 60}}',
+                isDense: true,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -23,16 +23,24 @@ five rounds, hardening, web hosting) — see the API repo's `docs/roadmap.md`.
 - [x] Tests: API client (mock http), store persistence, landing + host auth
       widgets — 23 tests green.
 
-## Stage 2 — Host content: games + rooms
+## Stage 2 — Host content: games + rooms ✅ (done)
 
-- [ ] Game library: `GET /api/games` (public + own), details view.
-- [ ] Game editor: create/patch/delete; rounds playlist builder (module
-      picker, per-round config: timers, question overrides), `is_public`.
-- [ ] Open room: `POST /api/sessions` (with game or free-play), room code
-      display (big, shareable), lobby roster via `GET /api/sessions/{code}`.
-- [ ] Lobby controls: start, abort, kick, manual ± score.
-- [ ] Session history: `GET /api/sessions` + final scores view.
-- [ ] Tests: editor validation, lobby flows against mocked API.
+- [x] Host dashboard: profile greeting, shortcuts (games / open room /
+      history / new game), logout.
+- [x] Game library: `GET /api/games` (public + own badges), playlist chips,
+      edit/delete own games with confirm, empty/error/retry states.
+- [x] Game editor: create/patch; rounds playlist builder (module picker with
+      config hints, arbitrary module id, reorder/remove, per-round config
+      JSON validation), `is_public`; slug locked on edit.
+- [x] Open room: `POST /api/sessions` (game picker or free-play), big
+      shareable room code + copy, lobby roster via `GET /api/sessions/{code}`
+      (REST polling until WS lands in Stage 3).
+- [x] Lobby controls: start, finish, abort (confirm), kick (confirm),
+      manual ±100 score.
+- [x] Session history: `GET /api/sessions` + sorted final scores (medals)
+      from `state.final_scores`.
+- [x] Tests: editor validation, library CRUD, lobby flows, history —
+      42 tests green.
 
 ## Stage 3 — Realtime core: WS + SDUI registry
 

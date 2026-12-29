@@ -9,6 +9,7 @@ import '../../state/session_store.dart';
 import '../../theme/decorations.dart';
 import '../../theme/palette.dart';
 import '../host/host_auth_page.dart';
+import '../host/host_dashboard_page.dart';
 
 /// Entry screen: pick a role (Screen / Host / Player) under the snowfall.
 /// Also shows server health and the stored host profile.
@@ -76,12 +77,26 @@ class _LandingPageState extends State<LandingPage> {
   }
 
   void _openHost() {
+    if (widget.store.isHostLoggedIn) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => HostDashboardPage(
+            apiClient: widget.apiClient,
+            store: widget.store,
+          ),
+        ),
+      );
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => HostAuthPage(
           hostsApi: _hostsApi,
           store: widget.store,
-          onAuthenticated: () => Navigator.of(context).pop(),
+          onAuthenticated: () {
+            Navigator.of(context).pop();
+            _openHost();
+          },
         ),
       ),
     );
