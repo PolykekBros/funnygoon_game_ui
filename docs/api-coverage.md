@@ -69,7 +69,7 @@ Status flow: `lobby → running → finished | aborted`. Join is allowed in
 
 | Message  | Audience        | Client handling                                                  |
 |----------|-----------------|------------------------------------------------------------------|
-| `state`  | reconnecting client | Rebuild RoomStore: `{status, round_index, total_rounds, module, scores[]}` (running/finished). ⚠️ not sent in lobby — see Gaps |
+| `state`  | reconnecting client | Rebuild RoomStore. Lobby: `{status: "lobby", scores[]}`. Running/finished: `{status, round_index, total_rounds, module, scores[]}` |
 | `render` | per `target`    | Replace current SDUI view for my role                             |
 | `scores` | everyone        | Update roster/leaderboard (lobby joins, between rounds, adjustments) |
 | `round`  | everyone        | `started` (module, index, total) → round banner; `completed` → leaderboard + host «Завершить игру»; `finished` → final screen |
@@ -98,7 +98,7 @@ Unknown `view.type` → fallback card with title/text if present (never crash).
 |--------------------|----------------------------------------------|----------------------------------------------------|
 | `funniest_answer`  | `{text}`; `{choice: owner_id}`               | `show`, `next`, `vote`, `end_vote`, `finish`        |
 | `guess_the_answer` | `{text}`                                     | `show`, `reveal`, `award:<pid>`, `next`, `finish`   |
-| `betting`          | `{choice: "a"\|"b"}`; `{stake, guess}`       | `stake`, `resolve` `{number, side}`, `finish`       |
+| `betting`          | `{choice: "a"\|"b"}`; `{stake, guess}`       | `stake`, `side:<id>` → host `text_input` → `resolve {text}`, `finish` (direct `resolve {number, side}` also supported) |
 | `truth_or_lie`     | `{choice: "truth"\|"lie"}`                   | `vote`, `truth`, `lie`, `plus:<pid>`, `minus:<pid>`, `next`, `finish` |
 | `word_blitz`       | — (idle phone)                               | `out:<pid>`, `reset`, `finish`                      |
 
@@ -108,17 +108,14 @@ Server emits `sound {name}`; client bundles assets for: `tick`, `fail`, `win`,
 `reveal`, `story`, `timeout` (docs list all six; shipped Lua currently uses
 `tick`, `fail`, `win`, `story`, `timeout`). Unknown names are ignored silently.
 
-## Known gaps / questions (backend side)
+## Known gaps / questions
 
-1. **Lobby snapshot missing**: `state` is only sent by the running-game
-   runtime; in lobby a (re)connecting screen/host/player gets nothing until
-   the next broadcast. Client workaround: `GET /api/sessions/{code}` for
-   roster + status. Better: backend sends a lobby snapshot on connect.
-2. **Betting `resolve` payload**: host must send `{number, side}` but the
-   round only renders a plain «Подвести итоги» button. Client will add a
-   host-side dialog (number input + side choice) when `resolve` is tapped —
-   needs the option ids/labels; they're in round config, not in the view.
-   Alternative: backend emits a dedicated host view.
+1. ~~**Lobby snapshot missing**~~ — **fixed in backend** (`6145090`): the WS
+   handler now sends `{status: "lobby", scores}` on connect for all roles.
+2. ~~**Betting `resolve` payload**~~ — **fixed in backend** (`6145090`): the
+   host gets «Победило: <сторона» buttons (`side:<id>`), then a `text_input`
+   for the actual number; the client submits `resolve {text}`. Direct
+   `resolve {number, side}` remains supported.
 3. **`leaderboard` primitive never emitted** by shipped rounds (results come
    as `text_display` + `scores` messages). Client renders the `scores`
    message as a leaderboard between rounds; the primitive is still supported.

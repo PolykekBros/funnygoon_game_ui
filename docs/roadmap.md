@@ -51,9 +51,9 @@ five rounds, hardening, web hosting) — see the API repo's `docs/roadmap.md`.
 - [ ] **Screen**: TV shell (scaled typography, garland, snow), lobby roster,
       round banner (index/total), between-round leaderboard from `scores`,
       final podium on `finished`.
-- [ ] **Host remote**: live `button_grid` forwarding, betting `resolve`
-      dialog (number + side), manual score/kick mid-game, finish flow on
-      `round.completed`.
+- [ ] **Host remote**: live `button_grid` forwarding, betting flow (`side:<id>`
+      buttons → host `text_input` → `resolve {text}`), manual score/kick
+      mid-game, finish flow on `round.completed`.
 - [ ] End-to-end manual script: all five rounds played through with 3+ phones.
 - [ ] Tests: role flows with a fake WS server; widget tests per role shell.
 
@@ -67,10 +67,17 @@ five rounds, hardening, web hosting) — see the API repo's `docs/roadmap.md`.
 - [ ] Optional: host «Диагностика» page (`/metrics`), QR code for room join.
 - [ ] Performance pass: snow particle budget, TV 720p/1080p layout check.
 
+## Decisions (confirmed)
+
+- **Platform**: Web first (Chrome), mobile later.
+- **State**: `provider` + ChangeNotifier.
+- **Backend gaps**: fixed directly in `funnygoon-game-api` (commit `6145090`:
+  lobby snapshot + betting side/number flow).
+- **Sounds**: generate simple placeholder effects, replace later.
+- **Font**: Rubik (Cyrillic-capable, rounded).
+
 ## Later / depends on backend
 
-- [ ] Lobby `state` snapshot on connect (backend change; client workaround in
-      place until then).
-- [ ] Dedicated host view for betting resolve (backend change; dialog
-      workaround first).
 - [ ] Accounts/moderation UI when backend adds them.
+- [ ] Optional: backend emits `leaderboard` views directly (client already
+      renders `scores` as a leaderboard).
