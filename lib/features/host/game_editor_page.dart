@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../api/api_client.dart';
@@ -8,9 +6,12 @@ import '../../api/games_api.dart';
 import '../../api/models.dart';
 import '../../state/session_store.dart';
 import '../../theme/palette.dart';
+import 'round_config_form.dart';
 import 'round_modules.dart';
 
 /// Create or edit a game: metadata + rounds playlist.
+/// Rounds are configured with form controls (questions, timers, scoring) —
+/// no JSON typing required for the shipped modules.
 /// Pops `true` when saved so callers can refresh.
 class GameEditorPage extends StatefulWidget {
   const GameEditorPage({
@@ -31,18 +32,17 @@ class GameEditorPage extends StatefulWidget {
 }
 
 class _RoundDraft {
-  _RoundDraft({required this.module, String configJson = ''})
-    : configController = TextEditingController(text: configJson),
-      customModuleController = TextEditingController(text: module);
+  _RoundDraft({required this.module, this.config = const {}})
+    : customEntry = module.isNotEmpty && roundModuleById(module) == null;
 
   String module;
-  final TextEditingController configController;
-  final TextEditingController customModuleController;
+  Map<String, dynamic> config;
 
-  void dispose() {
-    configController.dispose();
-    customModuleController.dispose();
-  }
+  /// Host chose "enter module id manually" in the picker.
+  bool customEntry;
+
+  /// Raw JSON fallback validity (unknown modules only).
+  bool configValid = true;
 }
 
 class _GameEditorPageState extends State<GameEditorPage> {
@@ -59,12 +59,7 @@ class _GameEditorPageState extends State<GameEditorPage> {
   late bool _isPublic = widget.game?.isPublic ?? false;
   late final List<_RoundDraft> _rounds = [
     for (final r in widget.game?.rounds ?? const <RoundSpec>[])
-      _RoundDraft(
-        module: r.module,
-        configJson: r.config.isEmpty
-            ? ''
-            : const JsonEncoder.withIndent('  ').convert(r.config),
-      ),
+      _RoundDraft(module: r.module, config: r.config),
   ];
 
   bool _busy = false;
@@ -77,9 +72,6 @@ class _GameEditorPageState extends State<GameEditorPage> {
     _slug.dispose();
     _title.dispose();
     _description.dispose();
-    for (final r in _rounds) {
-      r.dispose();
-    }
     super.dispose();
   }
 
@@ -92,27 +84,13 @@ class _GameEditorPageState extends State<GameEditorPage> {
         setState(() => _error = 'Раунд ${i + 1}: выберите модуль.');
         return null;
       }
-      Map<String, dynamic> config = const {};
-      final raw = draft.configController.text.trim();
-      if (raw.isNotEmpty) {
-        try {
-          final decoded = jsonDecode(raw);
-          if (decoded is! Map<String, dynamic>) {
-            setState(
-              () => _error =
-                  'Раунд ${i + 1}: config должен быть JSON-объектом.',
-            );
-            return null;
-          }
-          config = decoded;
-        } on FormatException {
-          setState(
-            () => _error = 'Раунд ${i + 1}: некорректный JSON в config.',
-          );
-          return null;
-        }
+      if (!draft.configValid) {
+        setState(
+          () => _error = 'Раунд ${i + 1}: некорректный JSON в config.',
+        );
+        return null;
       }
-      rounds.add(RoundSpec(module: draft.module.trim(), config: config));
+      rounds.add(RoundSpec(module: draft.module.trim(), config: draft.config));
     }
     return rounds;
   }
@@ -176,9 +154,7 @@ class _GameEditorPageState extends State<GameEditorPage> {
   }
 
   void _removeRound(int index) {
-    setState(() {
-      _rounds.removeAt(index).dispose();
-    });
+    setState(() => _rounds.removeAt(index));
   }
 
   void _moveRound(int index, int delta) {
@@ -191,7 +167,6 @@ class _GameEditorPageState extends State<GameEditorPage> {
   }
 
   Future<void> _pickModule(int index) async {
-    final draft = _rounds[index];
     final picked = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: AppPalette.nightSurface,
@@ -212,7 +187,7 @@ class _GameEditorPageState extends State<GameEditorPage> {
             for (final m in knownRoundModules)
               ListTile(
                 title: Text(m.title),
-                subtitle: Text('${m.id} · ${m.configHint}'),
+                subtitle: Text(m.description),
                 onTap: () => Navigator.of(sheetContext).pop(m.id),
               ),
             ListTile(
@@ -227,8 +202,12 @@ class _GameEditorPageState extends State<GameEditorPage> {
     );
     if (picked == null) return;
     setState(() {
+      final draft = _rounds[index];
       draft.module = picked;
-      draft.customModuleController.text = picked;
+      draft.customEntry = picked.isEmpty;
+      // Config schema differs per module — start clean on switch.
+      draft.config = const {};
+      draft.configValid = true;
     });
   }
 
@@ -286,8 +265,8 @@ class _GameEditorPageState extends State<GameEditorPage> {
                 Text('Плейлист раундов', style: theme.textTheme.titleLarge),
                 const SizedBox(height: 4),
                 Text(
-                  'Раунды играются по порядку. Config — JSON с настройками '
-                  'модуля (таймеры, вопросы, очки).',
+                  'Раунды играются по порядку. У каждого раунда свои настройки: '
+                  'вопросы, таймеры и очки. Пустые поля — значения по умолчанию.',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.festive.snowMuted,
                   ),
@@ -377,41 +356,71 @@ class _GameEditorPageState extends State<GameEditorPage> {
                 ),
               ],
             ),
-            if (draft.module.isNotEmpty && info == null) ...[
+            if (draft.customEntry && info == null) ...[
               const SizedBox(height: 8),
-              TextField(
-                decoration: const InputDecoration(
-                  labelText: 'Id модуля',
-                  isDense: true,
-                ),
-                controller: draft.customModuleController,
-                onChanged: (v) => draft.module = v,
-              ),
-            ],
-            if (info != null) ...[
-              const SizedBox(height: 4),
-              Text(
-                'Настройки: ${info.configHint}',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.festive.snowMuted,
-                ),
+              _CustomModuleField(
+                key: ValueKey('custom-module-$index'),
+                initialId: draft.module,
+                enabled: !_busy,
+                // setState so the raw-config form switches to the known
+                // module's typed fields when a shipped id is typed in.
+                onChanged: (v) => setState(() => draft.module = v),
               ),
             ],
             const SizedBox(height: 8),
-            TextField(
-              controller: draft.configController,
-              maxLines: null,
-              minLines: 1,
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
-              decoration: const InputDecoration(
-                labelText: 'Config (JSON, необязательно)',
-                hintText: '{"timers": {"input": 60}}',
-                isDense: true,
-              ),
+            RoundConfigForm(
+              key: ValueKey('round-$index-${draft.module}'),
+              module: draft.module,
+              initialConfig: draft.config,
+              enabled: !_busy,
+              onChanged: (config) => draft.config = config,
+              onValidityChanged: (valid) => draft.configValid = valid,
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Manual module id entry for modules this client version doesn't know.
+class _CustomModuleField extends StatefulWidget {
+  const _CustomModuleField({
+    super.key,
+    required this.initialId,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final String initialId;
+  final bool enabled;
+  final void Function(String id) onChanged;
+
+  @override
+  State<_CustomModuleField> createState() => _CustomModuleFieldState();
+}
+
+class _CustomModuleFieldState extends State<_CustomModuleField> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialId,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: _controller,
+      enabled: widget.enabled,
+      decoration: const InputDecoration(
+        labelText: 'Id модуля',
+        isDense: true,
+      ),
+      onChanged: widget.onChanged,
     );
   }
 }

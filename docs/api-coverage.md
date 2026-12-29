@@ -28,13 +28,17 @@ Legend: 🔒 host bearer token · opt = optional auth · S/H/P = screen/host/pla
 |------------------------|------|-----------------------------------------------------------------|
 | `GET /api/games`       | opt  | Host: game library (public + own); picker when opening a room    |
 | `GET /api/games/{id}`  | opt  | Game details / editor preload; lobby shows playlist              |
-| `POST /api/games`      | 🔒   | Game editor: slug, title, description, is_public, rounds playlist (module picker + per-round config JSON/timers) |
+| `POST /api/games`      | 🔒   | Game editor: slug, title, description, is_public, rounds playlist (module picker + per-round form: questions, timers, scoring, toggles) |
 | `PATCH /api/games/{id}`| 🔒   | Edit own game (subset of fields)                                 |
 | `DELETE /api/games/{id}`| 🔒  | Delete own game (confirm dialog)                                 |
 
 Known round modules for the picker: `funniest_answer`, `guess_the_answer`,
-`betting`, `truth_or_lie`, `word_blitz` (+ `ping_pong` test round). The picker
-is a convenience — the editor must also accept an arbitrary module id.
+`betting`, `truth_or_lie`, `word_blitz` (+ `ping_pong` test round). Each known
+module gets typed form controls (see `lib/features/host/round_modules.dart`),
+including a custom question list built into `config.questions: [{text}]`.
+Untouched defaults are omitted from the payload — the server owns them.
+The picker is a convenience — the editor must also accept an arbitrary
+module id (raw JSON config fallback with inline validation).
 
 ### Sessions (rooms & history)
 

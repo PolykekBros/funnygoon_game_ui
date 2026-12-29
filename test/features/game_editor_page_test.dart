@@ -28,6 +28,47 @@ void main() {
   ApiClient clientWith(MockClient mock) =>
       ApiClient(baseUrl: 'http://x', httpClient: mock);
 
+  Finder fieldWithLabel(String label) => find.byWidgetPredicate(
+    (w) => w is TextField && w.decoration?.labelText == label,
+  );
+
+  Future<void> addRoundAndPick(WidgetTester tester, String moduleTitle) async {
+    await tester.ensureVisible(find.text('Добавить раунд'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Добавить раунд'));
+    await tester.pump();
+    await tester.tap(find.text('Выбрать модуль…'));
+    await tester.pumpAndSettle();
+    // The title also appears on the page behind the sheet — target the
+    // tile inside the sheet's ListView and drag it well into view.
+    final tile = find.descendant(
+      of: find.byType(ListView),
+      matching: find.widgetWithText(ListTile, moduleTitle),
+    );
+    await tester.dragUntilVisible(
+      tile,
+      find.byType(ListView),
+      const Offset(0, -150),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+  }
+
+  /// ensureVisible alone can leave the target center below the viewport
+  /// bottom; drag it well into view so taps actually hit.
+  Future<void> reveal(WidgetTester tester, Finder finder) async {
+    await tester.dragUntilVisible(
+      finder.first,
+      find.byType(SingleChildScrollView),
+      const Offset(0, -150),
+    );
+    await tester.pumpAndSettle();
+    // One more nudge: dragUntilVisible stops as soon as any part is visible.
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -150));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('rejects empty title', (tester) async {
     await tester.pumpWidget(
       wrap(client: clientWith(MockClient((_) async => throw StateError('no call')))),
@@ -57,57 +98,24 @@ void main() {
     );
   });
 
-  testWidgets('rejects malformed config JSON per round', (tester) async {
+  testWidgets('rejects round without a module', (tester) async {
     await tester.pumpWidget(
       wrap(client: clientWith(MockClient((_) async => throw StateError('no call')))),
     );
     await tester.enterText(find.byType(TextField).at(0), 'Игра');
     await tester.enterText(find.byType(TextField).at(1), 'ny-1');
+    await tester.ensureVisible(find.text('Добавить раунд'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Добавить раунд'));
     await tester.pump();
-
-    // Pick a known module from the picker.
-    await tester.tap(find.text('Выбрать модуль…'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Ставки'));
-    await tester.pumpAndSettle();
-
-    // Config field is the last TextField on the page.
-    await tester.enterText(find.byType(TextField).last, '{not json');
     await tester.ensureVisible(find.text('Создать игру'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Создать игру'));
     await tester.pump();
-    expect(
-      find.text('Раунд 1: некорректный JSON в config.'),
-      findsOneWidget,
-    );
+    expect(find.text('Раунд 1: выберите модуль.'), findsOneWidget);
   });
 
-  testWidgets('rejects config that is not a JSON object', (tester) async {
-    await tester.pumpWidget(
-      wrap(client: clientWith(MockClient((_) async => throw StateError('no call')))),
-    );
-    await tester.enterText(find.byType(TextField).at(0), 'Игра');
-    await tester.enterText(find.byType(TextField).at(1), 'ny-1');
-    await tester.tap(find.text('Добавить раунд'));
-    await tester.pump();
-    await tester.tap(find.text('Выбрать модуль…'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Ставки'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, '[1,2]');
-    await tester.ensureVisible(find.text('Создать игру'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Создать игру'));
-    await tester.pump();
-    expect(
-      find.text('Раунд 1: config должен быть JSON-объектом.'),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('create posts slug, rounds and pops true', (tester) async {
+  testWidgets('create posts form-built config and pops true', (tester) async {
     Map<String, dynamic>? sent;
     final client = clientWith(
       MockClient((request) async {
@@ -122,16 +130,11 @@ void main() {
 
     await tester.enterText(find.byType(TextField).at(0), 'Новогодняя вечеринка');
     await tester.enterText(find.byType(TextField).at(1), 'ny-party');
-    await tester.tap(find.text('Добавить раунд'));
-    await tester.pump();
-    await tester.tap(find.text('Выбрать модуль…'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Ставки'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byType(TextField).last,
-      '{"timers": {"bet": 30}}',
-    );
+    await addRoundAndPick(tester, 'Ставки');
+
+    await tester.enterText(fieldWithLabel('Вопрос для ставок'), 'Кто быстрее?');
+    await tester.enterText(fieldWithLabel('Время на ставку, сек'), '90');
+    // Untouched defaults stay out of the payload.
 
     await tester.ensureVisible(find.text('Создать игру'));
     await tester.pumpAndSettle();
@@ -143,7 +146,119 @@ void main() {
       {
         'module': 'betting',
         'config': {
-          'timers': {'bet': 30},
+          'question': 'Кто быстрее?',
+          'options': [
+            {'id': 'a', 'label': 'Мандарины'},
+            {'id': 'b', 'label': 'Конфеты'},
+          ],
+          'timers': {'stake': 90},
+        },
+      },
+    ]);
+  });
+
+  testWidgets('custom questions are built into config.questions', (
+    tester,
+  ) async {
+    Map<String, dynamic>? sent;
+    final client = clientWith(
+      MockClient((request) async {
+        sent = jsonDecode(request.body) as Map<String, dynamic>;
+        return jsonResponse(gameJson(), status: 201);
+      }),
+    );
+    await tester.pumpWidget(wrap(client: client));
+
+    await tester.enterText(find.byType(TextField).at(0), 'Игра');
+    await tester.enterText(find.byType(TextField).at(1), 'ny-1');
+    await addRoundAndPick(tester, 'Самый смешной ответ');
+
+    // Enable custom questions — seeded from the shipped pack.
+    await tester.ensureVisible(find.text('Свои вопросы'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Свои вопросы'));
+    await tester.pumpAndSettle();
+    expect(fieldWithLabel('Вопрос 1'), findsOneWidget);
+
+    await tester.enterText(fieldWithLabel('Вопрос 1'), 'Мой первый вопрос?');
+
+    // Remove the untouched seeded questions 2..8 (always the second row).
+    for (var i = 0; i < 7; i++) {
+      final secondRemove = find.byTooltip('Убрать вопрос').at(1);
+      await tester.ensureVisible(secondRemove);
+      await tester.pumpAndSettle();
+      await tester.tap(secondRemove);
+      await tester.pumpAndSettle();
+    }
+
+    await reveal(tester, find.text('Добавить вопрос'));
+    await tester.tap(find.text('Добавить вопрос'));
+    await tester.pumpAndSettle();
+    await tester.enterText(fieldWithLabel('Вопрос 2'), 'Мой второй вопрос?');
+
+    await tester.ensureVisible(find.text('Создать игру'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Создать игру'));
+    await tester.pumpAndSettle();
+
+    final rounds = sent?['rounds'] as List;
+    expect(rounds.single['module'], 'funniest_answer');
+    expect(rounds.single['config'], {
+      'questions': [
+        {'text': 'Мой первый вопрос?'},
+        {'text': 'Мой второй вопрос?'},
+      ],
+    });
+  });
+
+  testWidgets('unknown module falls back to raw JSON with validation', (
+    tester,
+  ) async {
+    Map<String, dynamic>? sent;
+    final client = clientWith(
+      MockClient((request) async {
+        sent = jsonDecode(request.body) as Map<String, dynamic>;
+        return jsonResponse(gameJson(), status: 201);
+      }),
+    );
+    await tester.pumpWidget(wrap(client: client));
+
+    await tester.enterText(find.byType(TextField).at(0), 'Игра');
+    await tester.enterText(find.byType(TextField).at(1), 'ny-1');
+    await addRoundAndPick(tester, 'Другой модуль…');
+    await reveal(tester, fieldWithLabel('Id модуля'));
+    await tester.enterText(fieldWithLabel('Id модуля'), 'custom_mod');
+    await tester.pump();
+
+    // Malformed JSON blocks saving.
+    await reveal(tester, fieldWithLabel('Config (JSON, необязательно)'));
+    await tester.enterText(
+      fieldWithLabel('Config (JSON, необязательно)'),
+      '{not json',
+    );
+    await tester.pump();
+    expect(find.text('Некорректный JSON'), findsOneWidget);
+    await tester.ensureVisible(find.text('Создать игру'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Создать игру'));
+    await tester.pump();
+    expect(find.text('Раунд 1: некорректный JSON в config.'), findsOneWidget);
+
+    // Fixed JSON saves.
+    await tester.enterText(
+      fieldWithLabel('Config (JSON, необязательно)'),
+      '{"timers": {"input": 42}}',
+    );
+    await tester.pump();
+    await tester.ensureVisible(find.text('Создать игру'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Создать игру'));
+    await tester.pumpAndSettle();
+    expect(sent?['rounds'], [
+      {
+        'module': 'custom_mod',
+        'config': {
+          'timers': {'input': 42},
         },
       },
     ]);
@@ -165,7 +280,6 @@ void main() {
     // Slug field locked; existing playlist rendered with module titles.
     final slugField = tester.widget<TextField>(find.byType(TextField).at(1));
     expect(slugField.enabled, isFalse);
-    expect(find.text('1. Самый смешной ответ'), findsNothing);
     expect(find.text('Самый смешной ответ'), findsOneWidget);
     expect(find.text('Ставки'), findsOneWidget);
 

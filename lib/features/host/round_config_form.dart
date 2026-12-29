@@ -1,0 +1,448 @@
+import 'dart:convert';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../theme/palette.dart';
+import 'round_modules.dart';
+
+/// Form-based editor for one round's `config`. Known modules get typed
+/// controls (question fields, question list, timers, scoring, toggles);
+/// unknown modules fall back to a raw JSON editor. The client only builds
+/// the config object — all game logic stays in the server's Lua rounds.
+class RoundConfigForm extends StatefulWidget {
+  const RoundConfigForm({
+    super.key,
+    required this.module,
+    required this.initialConfig,
+    required this.onChanged,
+    this.onValidityChanged,
+    this.enabled = true,
+  });
+
+  /// Empty string = no module picked yet.
+  final String module;
+  final Map<String, dynamic> initialConfig;
+
+  /// Called on every edit with the freshly built config. For unknown
+  /// modules with malformed JSON the last valid config is kept and
+  /// [onValidityChanged] reports `false`.
+  final void Function(Map<String, dynamic> config) onChanged;
+
+  /// Validity of the raw JSON fallback (always true for known modules).
+  final void Function(bool valid)? onValidityChanged;
+  final bool enabled;
+
+  @override
+  State<RoundConfigForm> createState() => _RoundConfigFormState();
+}
+
+class _RoundConfigFormState extends State<RoundConfigForm> {
+  final Map<String, TextEditingController> _controllers = {};
+  final Map<String, bool> _toggles = {};
+  List<TextEditingController> _questions = [];
+  bool _customQuestions = false;
+  TextEditingController? _optionA;
+  TextEditingController? _optionB;
+  TextEditingController? _rawJson;
+  bool _rawInvalid = false;
+  Map<String, dynamic> _lastValidRaw = const {};
+
+  RoundModuleInfo? get _info => roundModuleById(widget.module);
+
+  @override
+  void initState() {
+    super.initState();
+    _initFromConfig();
+  }
+
+  @override
+  void didUpdateWidget(RoundConfigForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.module != widget.module) {
+      _disposeControllers();
+      _initFromConfig();
+    }
+  }
+
+  void _initFromConfig() {
+    final config = widget.initialConfig;
+    final info = _info;
+    if (info != null) {
+      _initKnown(info, config);
+    } else {
+      _initRaw(config);
+    }
+  }
+
+  void _initKnown(RoundModuleInfo info, Map<String, dynamic> config) {
+    for (final field in info.fields) {
+      switch (field.kind) {
+        case RoundFieldKind.question:
+        case RoundFieldKind.text:
+          _controllers[field.configKey!] = TextEditingController(
+            text: config[field.configKey] as String? ?? '',
+          );
+        case RoundFieldKind.timer:
+        case RoundFieldKind.score:
+        case RoundFieldKind.number:
+          final value = _readNumber(config, field);
+          _controllers[_numberKey(field)] = TextEditingController(
+            text: value?.toString() ?? '',
+          );
+        case RoundFieldKind.toggle:
+          _toggles[field.configKey!] =
+              config[field.configKey] as bool? ??
+              (field.defaultValue as bool? ?? true);
+        case RoundFieldKind.questions:
+        case RoundFieldKind.bettingOptions:
+          break;
+      }
+    }
+    final existing = ((config['questions'] as List?) ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map((q) => q['text'] as String? ?? '')
+        .where((t) => t.isNotEmpty)
+        .toList();
+    _customQuestions = existing.isNotEmpty;
+    _questions = [
+      for (final t in existing.isEmpty ? info.defaultQuestions : existing)
+        TextEditingController(text: t),
+    ];
+    final options = ((config['options'] as List?) ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .toList();
+    String optionLabel(int i, String fallback) =>
+        i < options.length
+            ? options[i]['label'] as String? ?? fallback
+            : fallback;
+    _optionA = TextEditingController(text: optionLabel(0, 'Мандарины'));
+    _optionB = TextEditingController(text: optionLabel(1, 'Конфеты'));
+  }
+
+  void _initRaw(Map<String, dynamic> config) {
+    _rawJson = TextEditingController(
+      text: config.isEmpty
+          ? ''
+          : const JsonEncoder.withIndent('  ').convert(config),
+    );
+    _rawInvalid = false;
+    _lastValidRaw = config;
+  }
+
+  void _disposeControllers() {
+    for (final c in _controllers.values) {
+      c.dispose();
+    }
+    _controllers.clear();
+    _toggles.clear();
+    for (final c in _questions) {
+      c.dispose();
+    }
+    _questions = [];
+    _optionA?.dispose();
+    _optionB?.dispose();
+    _rawJson?.dispose();
+  }
+
+  @override
+  void dispose() {
+    _disposeControllers();
+    super.dispose();
+  }
+
+  static String _numberKey(RoundField field) => switch (field.kind) {
+    RoundFieldKind.timer => 'timers.${field.timersKey}',
+    RoundFieldKind.score => 'scoring.${field.scoringKey}',
+    _ => field.configKey!,
+  };
+
+  static int? _readNumber(Map<String, dynamic> config, RoundField field) {
+    final raw = switch (field.kind) {
+      RoundFieldKind.timer =>
+        (config['timers'] as Map<String, dynamic>?)?[field.timersKey],
+      RoundFieldKind.score =>
+        (config['scoring'] as Map<String, dynamic>?)?[field.scoringKey],
+      _ => config[field.configKey],
+    };
+    return raw is num ? raw.toInt() : null;
+  }
+
+  /// Builds the config from the form; defaults are omitted so the server
+  /// keeps owning them.
+  Map<String, dynamic> _buildConfig() {
+    final info = _info;
+    if (info == null) return _lastValidRaw;
+    final config = <String, dynamic>{};
+    final timers = <String, dynamic>{};
+    final scoring = <String, dynamic>{};
+    for (final field in info.fields) {
+      switch (field.kind) {
+        case RoundFieldKind.question:
+        case RoundFieldKind.text:
+          final text = _controllers[field.configKey!]!.text.trim();
+          if (text.isNotEmpty && text != field.defaultValue) {
+            config[field.configKey!] = text;
+          }
+        case RoundFieldKind.timer:
+        case RoundFieldKind.score:
+        case RoundFieldKind.number:
+          final text = _controllers[_numberKey(field)]!.text.trim();
+          if (text.isEmpty) break;
+          final value = int.tryParse(text);
+          if (value == null || value == field.defaultValue) break;
+          switch (field.kind) {
+            case RoundFieldKind.timer:
+              timers[field.timersKey!] = value;
+            case RoundFieldKind.score:
+              scoring[field.scoringKey!] = value;
+            default:
+              config[field.configKey!] = value;
+          }
+        case RoundFieldKind.toggle:
+          final value = _toggles[field.configKey!]!;
+          if (value != field.defaultValue) config[field.configKey!] = value;
+        case RoundFieldKind.questions:
+          if (_customQuestions) {
+            final texts = [
+              for (final c in _questions)
+                if (c.text.trim().isNotEmpty) c.text.trim(),
+            ];
+            if (texts.isNotEmpty) {
+              config['questions'] = [
+                for (final t in texts) {'text': t},
+              ];
+            }
+          }
+        case RoundFieldKind.bettingOptions:
+          final a = _optionA!.text.trim();
+          final b = _optionB!.text.trim();
+          if (a.isNotEmpty && b.isNotEmpty) {
+            config['options'] = [
+              {'id': 'a', 'label': a},
+              {'id': 'b', 'label': b},
+            ];
+          }
+      }
+    }
+    if (timers.isNotEmpty) config['timers'] = timers;
+    if (scoring.isNotEmpty) config['scoring'] = scoring;
+    return config;
+  }
+
+  void _changed() {
+    widget.onChanged(_buildConfig());
+    setState(() {});
+  }
+
+  void _addQuestion() {
+    setState(() => _questions.add(TextEditingController()));
+    _changed();
+  }
+
+  void _removeQuestion(int index) {
+    setState(() => _questions.removeAt(index).dispose());
+    _changed();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    if (widget.module.isEmpty) return const SizedBox.shrink();
+    final info = _info;
+    if (info == null) return _rawJsonEditor(theme);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          info.description,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.festive.snowMuted,
+          ),
+        ),
+        const SizedBox(height: 8),
+        for (final field in info.fields) ...[
+          _field(theme, field),
+          const SizedBox(height: 8),
+        ],
+      ],
+    );
+  }
+
+  Widget _field(ThemeData theme, RoundField field) {
+    switch (field.kind) {
+      case RoundFieldKind.question:
+      case RoundFieldKind.text:
+        return TextField(
+          controller: _controllers[field.configKey!],
+          enabled: widget.enabled,
+          maxLines: null,
+          minLines: 1,
+          decoration: InputDecoration(
+            labelText: field.label,
+            hintText: field.defaultValue as String? ?? field.hint,
+            helperText: field.hint,
+            isDense: true,
+          ),
+          onChanged: (_) => _changed(),
+        );
+      case RoundFieldKind.timer:
+      case RoundFieldKind.score:
+      case RoundFieldKind.number:
+        return TextField(
+          controller: _controllers[_numberKey(field)],
+          enabled: widget.enabled,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(
+            labelText: field.label,
+            hintText: '${field.defaultValue}',
+            isDense: true,
+          ),
+          onChanged: (_) => _changed(),
+        );
+      case RoundFieldKind.toggle:
+        return SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: Text(field.label),
+          subtitle: field.hint == null ? null : Text(field.hint!),
+          value: _toggles[field.configKey!]!,
+          onChanged: widget.enabled
+              ? (v) {
+                  _toggles[field.configKey!] = v;
+                  _changed();
+                }
+              : null,
+        );
+      case RoundFieldKind.questions:
+        return _questionsEditor(theme, field);
+      case RoundFieldKind.bettingOptions:
+        return Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _optionA,
+                enabled: widget.enabled,
+                decoration: const InputDecoration(
+                  labelText: 'Вариант 1',
+                  isDense: true,
+                ),
+                onChanged: (_) => _changed(),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextField(
+                controller: _optionB,
+                enabled: widget.enabled,
+                decoration: const InputDecoration(
+                  labelText: 'Вариант 2',
+                  isDense: true,
+                ),
+                onChanged: (_) => _changed(),
+              ),
+            ),
+          ],
+        );
+    }
+  }
+
+  Widget _questionsEditor(ThemeData theme, RoundField field) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: Text(field.label),
+          subtitle: Text(
+            _customQuestions
+                ? (field.hint ?? '')
+                : 'Сейчас используются стандартные вопросы модуля',
+          ),
+          value: _customQuestions,
+          onChanged: widget.enabled
+              ? (v) {
+                  _customQuestions = v;
+                  _changed();
+                }
+              : null,
+        ),
+        if (_customQuestions) ...[
+          for (var i = 0; i < _questions.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _questions[i],
+                      enabled: widget.enabled,
+                      maxLines: null,
+                      minLines: 1,
+                      decoration: InputDecoration(
+                        labelText: 'Вопрос ${i + 1}',
+                        isDense: true,
+                      ),
+                      onChanged: (_) => _changed(),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Убрать вопрос',
+                    onPressed: widget.enabled && _questions.length > 1
+                        ? () => _removeQuestion(i)
+                        : null,
+                    icon: const Icon(Icons.close, size: 18),
+                  ),
+                ],
+              ),
+            ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: widget.enabled ? _addQuestion : null,
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Добавить вопрос'),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _rawJsonEditor(ThemeData theme) {
+    return TextField(
+      controller: _rawJson,
+      enabled: widget.enabled,
+      maxLines: null,
+      minLines: 1,
+      style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+      decoration: InputDecoration(
+        labelText: 'Config (JSON, необязательно)',
+        hintText: '{"timers": {"input": 60}}',
+        isDense: true,
+        errorText: _rawInvalid ? 'Некорректный JSON' : null,
+      ),
+      onChanged: (_) {
+        final raw = _rawJson!.text.trim();
+        var invalid = false;
+        if (raw.isEmpty) {
+          _lastValidRaw = const {};
+        } else {
+          try {
+            final decoded = jsonDecode(raw);
+            if (decoded is Map<String, dynamic>) {
+              _lastValidRaw = decoded;
+            } else {
+              invalid = true;
+            }
+          } on FormatException {
+            invalid = true;
+          }
+        }
+        setState(() => _rawInvalid = invalid);
+        widget.onValidityChanged?.call(!invalid);
+        _changed();
+      },
+    );
+  }
+}
