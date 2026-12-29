@@ -13,6 +13,13 @@ Future<void> main() async {
   runApp(FunnyGoonApp(store: SessionStore(prefs), apiClient: ApiClient()));
 }
 
+/// Reads `?join=CODE` from the address bar (QR join links). Web only in
+/// practice; other platforms have no address bar and get an empty code.
+String joinCodeFromLocation() {
+  final code = Uri.base.queryParameters['join'] ?? '';
+  return code.trim().toUpperCase();
+}
+
 class FunnyGoonApp extends StatelessWidget {
   const FunnyGoonApp({super.key, required this.store, required this.apiClient});
 
@@ -21,13 +28,19 @@ class FunnyGoonApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final joinCode = joinCodeFromLocation();
     return ChangeNotifierProvider.value(
       value: store,
       child: MaterialApp(
         title: 'FunnyGoon',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.build(),
-        home: LandingPage(apiClient: apiClient, store: store),
+        home: LandingPage(
+          apiClient: apiClient,
+          store: store,
+          // QR join link (`/?join=CODE`) lands directly on the join form.
+          initialJoinCode: joinCode,
+        ),
       ),
     );
   }

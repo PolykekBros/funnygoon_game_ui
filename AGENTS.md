@@ -61,7 +61,8 @@ flutter pub get
 flutter analyze        # must be clean
 flutter test           # widget/unit tests
 flutter run -d chrome  # dev against local backend
-flutter build web --release   # output goes to backend WEB_DIR for deploy
+flutter build web --release --no-web-resources-cdn   # → backend WEB_DIR
+# --no-web-resources-cdn: CanvasKit served locally, LAN parties work offline
 
 # Backend (separate repo) must be running:
 #   cd ~/Documents/funnygoon-game-api

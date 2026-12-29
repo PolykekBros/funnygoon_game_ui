@@ -25,8 +25,9 @@ flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8090
 flutter analyze
 flutter test
 
-# Release web build (served by the backend via WEB_DIR)
-flutter build web --release
+# Release web build (served by the backend via WEB_DIR;
+# CanvasKit bundled locally so LAN parties work without internet)
+flutter build web --release --no-web-resources-cdn
 ```
 
 ## Documentation
@@ -39,5 +40,7 @@ flutter build web --release
 
 ## Status
 
-Stage 0 (setup + docs) done. Implementation follows the roadmap:
-theme + API client → host content → realtime SDUI core → three roles → deploy.
+Stages 0–5 implemented: theme + API client → host content → realtime SDUI
+core → three roles → polish + deploy (settings, QR join, diagnostics, themed
+icons/splash). Remaining: a manual party test with real phones — see the
+[roadmap](docs/roadmap.md).

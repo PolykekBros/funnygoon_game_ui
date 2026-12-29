@@ -116,6 +116,27 @@ void main() {
     expect(find.text('Войти в комнату'), findsOneWidget);
   });
 
+  testWidgets('QR join code opens join page with prefilled code', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.build(),
+        home: LandingPage(
+          apiClient: clientWith(),
+          store: store,
+          healthPollInterval: const Duration(hours: 1),
+          initialJoinCode: 'QCCG',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PlayerJoinPage), findsOneWidget);
+    final field = tester.widget<TextField>(find.byType(TextField).first);
+    expect(field.controller?.text, 'QCCG');
+  });
+
   testWidgets('stored player identity shows rejoin card', (tester) async {
     await store.savePlayerIdentity(
       const PlayerIdentity(
@@ -145,6 +166,25 @@ void main() {
     await tester.pumpWidget(wrap(clientWith()));
     await tester.pumpAndSettle();
     expect(find.text('Вы вошли как Дед Мороз'), findsOneWidget);
+  });
+
+  testWidgets('settings button opens sheet with persisted toggles', (
+    tester,
+  ) async {
+    await tester.pumpWidget(wrap(clientWith()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Настройки'));
+    await tester.pumpAndSettle();
+    expect(find.text('⚙️ Настройки'), findsOneWidget);
+
+    // setUp already enabled reduce-motion for stable pumps; toggle it off.
+    expect(store.reduceMotion, isTrue);
+    await tester.tap(find.text('Меньше анимаций'));
+    await tester.pumpAndSettle();
+    expect(store.reduceMotion, isFalse);
+    // Re-enable so the infinite snowfall doesn't break test teardown.
+    await store.setReduceMotion(true);
   });
 
   testWidgets('revoked stored token is cleared on startup', (tester) async {

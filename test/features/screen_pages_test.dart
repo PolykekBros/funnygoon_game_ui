@@ -11,6 +11,7 @@ import 'package:funnygoon_game_ui/ws/messages.dart';
 import 'package:funnygoon_game_ui/ws/ws_client.dart';
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../ws/fake_ws_server.dart';
@@ -117,6 +118,8 @@ void main() {
     );
     expect(find.text('Заходите с телефона и вводите код:'), findsOneWidget);
     expect(find.text('ABCD'), findsOneWidget);
+    expect(find.text('Или наведите камеру телефона на QR-код'), findsOneWidget);
+    expect(find.byType(QrImageView), findsOneWidget);
     expect(find.text('Игроки (2)'), findsOneWidget);
     expect(find.text('Аня'), findsOneWidget);
     expect(find.text('Борис'), findsOneWidget);

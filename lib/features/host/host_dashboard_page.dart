@@ -1,10 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../api/api_client.dart';
+import '../../api/api_exception.dart';
 import '../../api/games_api.dart';
 import '../../api/models.dart';
 import '../../state/session_store.dart';
 import '../../theme/palette.dart';
+import '../settings/settings_sheet.dart';
+import 'diagnostics_page.dart';
 import 'game_editor_page.dart';
 import 'games_page.dart';
 import 'room_page.dart';
@@ -57,6 +60,11 @@ class HostDashboardPage extends StatelessWidget {
       appBar: AppBar(
         title: const Text('🎅 Пульт ведущего'),
         actions: [
+          IconButton(
+            tooltip: 'Настройки',
+            icon: const Icon(Icons.settings),
+            onPressed: () => showSettingsSheet(context, store),
+          ),
           IconButton(
             tooltip: 'Выйти',
             icon: const Icon(Icons.logout),
@@ -113,6 +121,15 @@ class HostDashboardPage extends StatelessWidget {
                   onTap: () => _push(
                     context,
                     GameEditorPage(apiClient: apiClient, store: store),
+                  ),
+                ),
+                _DashboardCard(
+                  icon: '🩺',
+                  title: 'Диагностика',
+                  subtitle: 'Метрики сервера: комнаты, игроки, раунды',
+                  onTap: () => _push(
+                    context,
+                    DiagnosticsPage(apiClient: apiClient, store: store),
                   ),
                 ),
               ],
@@ -231,10 +248,13 @@ class _RoomGamePickerState extends State<_RoomGamePicker> {
                     );
                   }
                   if (snapshot.hasError) {
+                    final e = snapshot.error;
                     return Padding(
                       padding: const EdgeInsets.all(16),
                       child: Text(
-                        'Не удалось загрузить игры',
+                        e is ApiException
+                            ? e.userMessage
+                            : 'Не удалось загрузить игры',
                         style: TextStyle(color: theme.colorScheme.error),
                         textAlign: TextAlign.center,
                       ),

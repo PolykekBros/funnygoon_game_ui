@@ -14,6 +14,7 @@ import '../../state/session_store.dart';
 import '../../theme/palette.dart';
 import '../../ws/messages.dart';
 import '../../ws/ws_client.dart';
+import '../room/join_qr.dart';
 import '../room/room_shell.dart';
 
 /// Opens a room on entry, then runs the live host remote: shareable code,
@@ -308,6 +309,10 @@ class _RoomPageState extends State<RoomPage> {
                               children: [
                                 _RoomCodeCard(
                                   code: session.roomCode,
+                                  joinUrl: joinUrlFor(
+                                    session.roomCode,
+                                    apiBaseUrl: widget.apiClient.baseUrl,
+                                  ),
                                   onCopy: _copyCode,
                                 ),
                                 const SizedBox(height: 16),
@@ -462,9 +467,14 @@ class _HostRemotePanel extends StatelessWidget {
 }
 
 class _RoomCodeCard extends StatelessWidget {
-  const _RoomCodeCard({required this.code, required this.onCopy});
+  const _RoomCodeCard({
+    required this.code,
+    required this.joinUrl,
+    required this.onCopy,
+  });
 
   final String code;
+  final String joinUrl;
   final VoidCallback onCopy;
 
   @override
@@ -487,6 +497,16 @@ class _RoomCodeCard extends StatelessWidget {
               style: theme.textTheme.displayMedium?.copyWith(
                 color: theme.festive.gold,
                 letterSpacing: 12,
+              ),
+            ),
+            const SizedBox(height: 12),
+            JoinQrCode(url: joinUrl, size: 140),
+            const SizedBox(height: 8),
+            Text(
+              'Наведите камеру телефона — откроется вход в комнату',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.festive.snowMuted,
               ),
             ),
             const SizedBox(height: 8),

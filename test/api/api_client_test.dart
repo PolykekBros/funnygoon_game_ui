@@ -78,6 +78,33 @@ void main() {
       expect(await client.delete('/api/games/g1', token: 't'), isNull);
     });
 
+    test('getText returns plain text and maps failures', () async {
+      final ok = ApiClient(
+        baseUrl: 'http://x',
+        httpClient: MockClient(
+          (_) async => http.Response('# TYPE foo gauge\nfoo 1\n', 200),
+        ),
+      );
+      expect(await ok.getText('/metrics'), contains('foo 1'));
+
+      final down = ApiClient(
+        baseUrl: 'http://x',
+        httpClient: MockClient((_) async => throw Exception('down')),
+      );
+      await expectLater(
+        down.getText('/metrics'),
+        throwsA(
+          isA<ApiException>().having((e) => e.code, 'code', 'network'),
+        ),
+      );
+
+      final denied = ApiClient(
+        baseUrl: 'http://x',
+        httpClient: MockClient((_) async => http.Response('nope', 500)),
+      );
+      await expectLater(denied.getText('/metrics'), throwsA(isA<ApiException>()));
+    });
+
     test('health is true only for status ok, false on failure', () async {
       final ok = ApiClient(
         baseUrl: 'http://x',

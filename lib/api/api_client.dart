@@ -75,6 +75,27 @@ class ApiClient {
   Future<dynamic> delete(String path, {String? token}) =>
       _request('DELETE', path, token: token);
 
+  /// GET a plain-text endpoint (e.g. /metrics Prometheus exposition).
+  Future<String> getText(String path, {String? token}) async {
+    final request = http.Request('GET', _uri(path));
+    request.headers.addAll(_headers(token: token));
+    http.Response response;
+    try {
+      final streamed = await _http.send(request);
+      response = await http.Response.fromStream(streamed);
+    } catch (_) {
+      throw const ApiException.network('connection failed');
+    }
+    if (response.statusCode >= 400) {
+      throw ApiException(
+        statusCode: response.statusCode,
+        code: 'unknown',
+        message: 'request failed (${response.statusCode})',
+      );
+    }
+    return response.body;
+  }
+
   /// GET /healthz — true when the server answers ok. Never throws.
   Future<bool> health() async {
     try {

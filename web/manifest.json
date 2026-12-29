@@ -1,11 +1,11 @@
 {
-    "name": "funnygoon_game_ui",
-    "short_name": "funnygoon_game_ui",
+    "name": "FunnyGoon — новогодняя вечеринка",
+    "short_name": "FunnyGoon",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#0B0F1A",
+    "theme_color": "#0B0F1A",
+    "description": "Вечериночная игра: экран на телевизоре, телефоны — в руках гостей.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

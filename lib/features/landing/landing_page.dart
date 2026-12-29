@@ -13,6 +13,7 @@ import '../host/host_dashboard_page.dart';
 import '../player/player_join_page.dart';
 import '../player/player_room_page.dart';
 import '../screen/screen_code_page.dart';
+import '../settings/settings_sheet.dart';
 
 /// Entry screen: pick a role (Screen / Host / Player) under the snowfall.
 /// Also shows server health and the stored host profile.
@@ -22,11 +23,15 @@ class LandingPage extends StatefulWidget {
     required this.apiClient,
     required this.store,
     this.healthPollInterval = const Duration(seconds: 30),
+    this.initialJoinCode = '',
   });
 
   final ApiClient apiClient;
   final SessionStore store;
   final Duration healthPollInterval;
+
+  /// From a QR join link (`/?join=CODE`): open the join form on startup.
+  final String initialJoinCode;
 
   @override
   State<LandingPage> createState() => _LandingPageState();
@@ -50,6 +55,20 @@ class _LandingPageState extends State<LandingPage> {
       (_) => _checkHealth(),
     );
     _validateStoredToken();
+    if (widget.initialJoinCode.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => PlayerJoinPage(
+              apiClient: widget.apiClient,
+              store: widget.store,
+              initialCode: widget.initialJoinCode,
+            ),
+          ),
+        );
+      });
+    }
   }
 
   @override
@@ -150,6 +169,11 @@ class _LandingPageState extends State<LandingPage> {
     final theme = Theme.of(context);
     final reduceMotion = widget.store.reduceMotion;
     return Scaffold(
+      floatingActionButton: FloatingActionButton.small(
+        tooltip: 'Настройки',
+        onPressed: () => showSettingsSheet(context, widget.store),
+        child: const Icon(Icons.settings),
+      ),
       body: Stack(
         children: [
           Snowfall(enabled: !reduceMotion),

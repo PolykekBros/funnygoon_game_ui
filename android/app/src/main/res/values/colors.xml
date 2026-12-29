@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- New Year night sky, matches AppPalette.night -->
+    <color name="launch_night">#0B0F1A</color>
+</resources>

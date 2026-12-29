@@ -82,13 +82,26 @@ five rounds, hardening, web hosting) — see the API repo's `docs/roadmap.md`.
 
 ## Stage 5 — Polish + deploy
 
-- [ ] Error/edge polish: 409 full room, 429 rate limit, offline banners,
-      empty states, reduce-motion setting.
-- [ ] Web release build → backend `WEB_DIR`; verify SPA fallback + WS through
-      the Rust binary; update backend deploy docs if needed.
-- [ ] Android/iOS smoke builds (LAN `API_BASE_URL`), app icons + splash in theme.
-- [ ] Optional: host «Диагностика» page (`/metrics`), QR code for room join.
-- [ ] Performance pass: snow particle budget, TV 720p/1080p layout check.
+- [x] Error/edge polish: 409 full room, 429 rate limit, offline banners,
+      empty states; settings sheet (sounds + reduce motion) on landing and
+      host dashboard.
+- [x] Web release build (`--no-web-resources-cdn` — CanvasKit served locally,
+      no gstatic dependency on LAN) → backend `WEB_DIR`; SPA fallback, WS
+      upgrade, `/metrics` and QR join verified through the Rust binary;
+      backend deploy docs updated.
+- [x] App icons + splash in theme (web favicon/manifest, Android adaptive
+      icon + launch theme, iOS asset catalog + launch screen); app label
+      «FunnyGoon». Android debug APK builds with LAN `API_BASE_URL`.
+      iOS build blocked: full Xcode is not installed on this machine
+      (`xcode-select` points at Command Line Tools) — run
+      `flutter build ipa` after installing Xcode.
+- [x] Host «Диагностика» page (`/metrics` parsed into friendly tiles);
+      QR join code on host room card and TV lobby → `/?join=CODE` deep link
+      opens the join form with the code prefilled.
+- [x] Performance pass: snow particle budget (60/80 flakes, disabled by
+      reduce-motion), TV layout checked at 1280×720 in Chrome.
+- [ ] Manual party test: full game with 3+ real phones on LAN (see Stage 4
+      manual script).
 
 ## Decisions (confirmed)
 

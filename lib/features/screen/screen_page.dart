@@ -9,6 +9,7 @@ import '../../theme/decorations.dart';
 import '../../theme/palette.dart';
 import '../../ws/messages.dart';
 import '../../ws/ws_client.dart';
+import '../room/join_qr.dart';
 import '../room/room_shell.dart';
 
 /// TV shell: big typography, garland + snow, lobby roster with the join
@@ -163,6 +164,20 @@ class _ScreenPageState extends State<ScreenPage> {
             color: theme.festive.gold,
             letterSpacing: 24,
           ),
+        ),
+        const SizedBox(height: 16),
+        JoinQrCode(
+          url: joinUrlFor(
+            widget.roomCode,
+            apiBaseUrl: widget.apiClient.baseUrl,
+          ),
+          size: 180,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Или наведите камеру телефона на QR-код',
+          style: theme.textTheme.titleMedium
+              ?.copyWith(color: theme.festive.snowMuted),
         ),
         const SizedBox(height: 24),
         if (_room.scores.isEmpty)

@@ -117,7 +117,14 @@ server-side). The client renders a local cosmetic countdown from the last
 
 ## Deployment
 
-Primary target is **Flutter Web**: `flutter build web --release`, copy
-`build/web/` into the backend's `WEB_DIR` — the Rust binary serves it with SPA
-fallback (single container). Android/iOS builds use the same code with a
-reachable `API_BASE_URL` (LAN IP or public host).
+Primary target is **Flutter Web**:
+`flutter build web --release --no-web-resources-cdn`, copy `build/web/` into
+the backend's `WEB_DIR` — the Rust binary serves it with SPA fallback (single
+container). `--no-web-resources-cdn` bundles CanvasKit locally so LAN/offline
+parties don't depend on gstatic.com. Android/iOS builds use the same code
+with a reachable `API_BASE_URL` (LAN IP or public host).
+
+**QR join**: the host room card and TV lobby show a QR encoding
+`<page origin>/?join=CODE`. On startup `main.dart` reads the `?join=` query
+parameter and the landing page pushes the join form with the code prefilled,
+so guests scan → land straight on «Войти в комнату».

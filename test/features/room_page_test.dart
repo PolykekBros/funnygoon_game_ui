@@ -12,6 +12,7 @@ import 'package:funnygoon_game_ui/ws/messages.dart';
 import 'package:funnygoon_game_ui/ws/ws_client.dart';
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../ws/fake_ws_server.dart';
 import 'audio_mock.dart';
@@ -120,6 +121,9 @@ void main() {
     expect(find.text('Ушёл'), findsNothing);
     expect(find.text('300'), findsOneWidget);
     expect(find.text('Начать игру'), findsOneWidget);
+    // QR join link points at the SPA with ?join=CODE.
+    final qr = tester.widget<QrImageView>(find.byType(QrImageView));
+    expect(qr.semanticsLabel, contains('/?join=ABCD'));
   });
 
   wsTestWidgets('start switches to running and offers finish', (tester) async {
