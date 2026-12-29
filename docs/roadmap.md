@@ -9,17 +9,19 @@ five rounds, hardening, web hosting) — see the API repo's `docs/roadmap.md`.
 - [x] AGENTS.md + docs (architecture, API coverage, theme, roadmap).
 - [x] Git repo initialized.
 
-## Stage 1 — Foundation: theme + API client + landing
+## Stage 1 — Foundation: theme + API client + landing ✅ (done)
 
-- [ ] `lib/theme/`: New Year palette, dark ColorScheme, FestiveColors
-      extension, typography (Cyrillic-capable font), snow/garland decorations.
-- [ ] REST client (`http`): base URL via `--dart-define`, auth header,
+- [x] `lib/theme/`: New Year palette, dark ColorScheme, FestiveColors
+      extension, typography (Rubik, Cyrillic-capable), snow/garland decorations.
+- [x] REST client (`http`): base URL via `--dart-define`, auth header,
       `ApiException` mapping; models for Host/Game/Session/Player.
-- [ ] `SessionStore` with `shared_preferences` (host token, player identity).
-- [ ] Landing / role picker (Screen / Host / Player) + server health chip.
-- [ ] Host onboarding: `POST /api/hosts`, token storage, `GET /api/hosts/me`
-      validation on startup.
-- [ ] Tests: API client (mock http), store persistence, landing widget.
+- [x] `SessionStore` with `shared_preferences` (host token, player identity).
+- [x] Landing / role picker (Screen / Host / Player) + server health chip
+      (Screen/Player cards are placeholders until Stages 3–4).
+- [x] Host onboarding: `POST /api/hosts`, token storage, `GET /api/hosts/me`
+      validation on startup (revoked token is cleared).
+- [x] Tests: API client (mock http), store persistence, landing + host auth
+      widgets — 23 tests green.
 
 ## Stage 2 — Host content: games + rooms
 
