@@ -69,7 +69,7 @@ Status flow: `lobby → running → finished | aborted`. Join is allowed in
 
 | Message  | Audience        | Client handling                                                  |
 |----------|-----------------|------------------------------------------------------------------|
-| `state`  | reconnecting client | Rebuild RoomStore. Lobby: `{status: "lobby", scores[]}`. Running/finished: `{status, round_index, total_rounds, module, scores[]}` |
+| `state`  | reconnecting client | Rebuild RoomStore. Lobby: `{status: "lobby", scores[]}`. Running/finished: `{status, round_index, total_rounds, module, scores[], view}` — `view` is the cached last SDUI view for my role (null between rounds) |
 | `render` | per `target`    | Replace current SDUI view for my role                             |
 | `scores` | everyone        | Update roster/leaderboard (lobby joins, between rounds, adjustments) |
 | `round`  | everyone        | `started` (module, index, total) → round banner; `completed` → leaderboard + host «Завершить игру»; `finished` → final screen |

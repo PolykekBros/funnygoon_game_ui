@@ -42,17 +42,23 @@ five rounds, hardening, web hosting) — see the API repo's `docs/roadmap.md`.
 - [x] Tests: editor validation, library CRUD, lobby flows, history —
       42 tests green.
 
-## Stage 3 — Realtime core: WS + SDUI registry
+## Stage 3 — Realtime core: WS + SDUI registry ✅
 
-- [ ] WS client (`web_socket_channel`): role connect, heartbeat ping/pong,
-      exponential-backoff reconnect, connection banner.
-- [ ] Message models (sealed classes) for all 8 server / 3 client types.
-- [ ] `RoomStore`: state snapshot rebuild, render/scores/round/timer handling.
-- [ ] SDUI registry + all 7 widgets (text_display, text_input, button_grid,
+- [x] WS client (`web_socket_channel`): role connect URL, heartbeat ping
+      every 20 s, jittered exponential-backoff reconnect (0.5–30 s),
+      connection status stream; rejected upgrades stop retrying.
+- [x] Message models (sealed classes) for all 8 server / 3 client types;
+      unknown types and malformed frames decode to a safe fallback.
+- [x] `RoomStore`: state snapshot rebuild (incl. cached `view` — backend
+      patched to replay the last SDUI view per audience on reconnect),
+      render/scores/round/timer/sound/error handling, kick flag.
+- [x] SDUI registry + all 7 widgets (text_display, text_input, button_grid,
       betting_control, timer, player_list, leaderboard) + unknown-type fallback.
-- [ ] Sound player: 6 bundled effects, mute setting.
-- [ ] Tests: message parsing, registry rendering per primitive, reconnect
-      rebuild, fake-server WS integration.
+- [x] Sound player: 6 bundled placeholder effects (ffmpeg tones), honours
+      mute setting, failures never break the UI.
+- [x] Tests: message parsing, registry rendering per primitive, reconnect
+      rebuild, fake-server WS integration — 78 tests green.
+- Connection banner widget lands with the role shells in Stage 4.
 
 ## Stage 4 — Three roles end-to-end
 
