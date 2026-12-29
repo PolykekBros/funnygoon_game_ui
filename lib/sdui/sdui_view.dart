@@ -27,9 +27,18 @@ abstract final class SduiRegistry {
 
   static Widget build(
     Map<String, dynamic> view, {
+    Key? key,
     SduiAction? onAction,
     bool reduceMotion = false,
   }) {
+    return KeyedSubtree(key: key, child: _build(view, onAction, reduceMotion));
+  }
+
+  static Widget _build(
+    Map<String, dynamic> view,
+    SduiAction? onAction,
+    bool reduceMotion,
+  ) {
     final type = view['type'] as String? ?? '';
     switch (type) {
       case 'text_display':

@@ -1,3 +1,6 @@
+@TestOn('vm')
+library;
+
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -5,19 +8,55 @@ import 'package:funnygoon_game_ui/api/api_client.dart';
 import 'package:funnygoon_game_ui/features/host/room_page.dart';
 import 'package:funnygoon_game_ui/state/session_store.dart';
 import 'package:funnygoon_game_ui/theme/app_theme.dart';
+import 'package:funnygoon_game_ui/ws/messages.dart';
+import 'package:funnygoon_game_ui/ws/ws_client.dart';
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../ws/fake_ws_server.dart';
+import 'audio_mock.dart';
 import 'host_fixtures.dart';
+import 'ws_test_helpers.dart';
+
+/// Widget test that unmounts the tree and flushes real socket-close
+/// timers afterwards, so fake-zone teardown timers never leak.
+void wsTestWidgets(
+  String description,
+  Future<void> Function(WidgetTester tester) body,
+) {
+  testWidgets(description, (tester) async {
+    addTearDown(() => teardownRealIo(tester));
+    await body(tester);
+  });
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late SessionStore store;
+  late FakeWsServer server;
 
   setUp(() async {
+    mockAudioPlatform();
     store = await loggedInStore();
+    await store.setReduceMotion(true);
+    await store.setSoundEnabled(false);
+    server = FakeWsServer();
+    server.snapshot = lobbySnapshot(scores: [scoreJson()]);
+    await server.start();
   });
+
+  tearDown(() async {
+    await server.stop();
+  });
+
+  WsClient hostClient(String code) => WsClient(
+    baseUrl: server.baseUrl,
+    roomCode: code,
+    role: WsRole.host,
+    token: 'tok',
+    pingInterval: const Duration(hours: 1),
+  );
 
   Widget wrap(ApiClient client) => MaterialApp(
     theme: AppTheme.build(),
@@ -26,36 +65,53 @@ void main() {
       store: store,
       gameId: 'g1',
       gameTitle: 'Новогодняя вечеринка',
-      // Long interval: tests advance time manually where needed.
-      pollInterval: const Duration(hours: 1),
+      clientFactory: hostClient,
     ),
   );
 
-  testWidgets('opens room, shows big code and roster', (tester) async {
-    final client = ApiClient(
-      baseUrl: 'http://x',
-      httpClient: MockClient((request) async {
-        if (request.method == 'POST' && request.url.path == '/api/sessions') {
-          expect(jsonDecode(request.body), {'game_id': 'g1'});
-          expect(request.headers['authorization'], 'Bearer tok');
-          return jsonResponse({'session': sessionJson(), 'room_code': 'ABCD'});
-        }
-        if (request.url.path == '/api/sessions/ABCD') {
-          return jsonResponse({
-            'session': sessionJson(),
-            'players': [
-              playerJson(),
-              playerJson(id: 'p2', name: 'Борис', emoji: '🐻', score: 300),
-              playerJson(id: 'p3', name: 'Ушёл', isActive: false),
-            ],
-          });
-        }
-        fail('unexpected ${request.method} ${request.url}');
-      }),
-    );
-    await tester.pumpWidget(wrap(client));
-    await tester.pumpAndSettle();
+  ApiClient restClient(
+    Future<dynamic> Function(String method, String path, String? body) handle,
+  ) => ApiClient(
+    baseUrl: 'http://x',
+    httpClient: MockClient((request) async {
+      final result = await handle(
+        request.method,
+        request.url.path,
+        request.body.isEmpty ? null : request.body,
+      );
+      if (result is Map && result['status'] == 204) {
+        return jsonResponse({}, status: 204);
+      }
+      return jsonResponse(result);
+    }),
+  );
 
+  ApiClient lobbyClient() => restClient((method, path, body) async {
+    if (method == 'POST' && path == '/api/sessions') {
+      expect(jsonDecode(body!), {'game_id': 'g1'});
+      return {'session': sessionJson(), 'room_code': 'ABCD'};
+    }
+    fail('unexpected $method $path');
+  });
+
+  Future<void> pumpConnected(WidgetTester tester, ApiClient client) async {
+    await tester.pumpWidget(wrap(client));
+    await pumpRealIo(tester);
+  }
+
+  wsTestWidgets('opens room, connects with host token, shows code and roster', (
+    tester,
+  ) async {
+    server.snapshot = lobbySnapshot(
+      scores: [
+        scoreJson(),
+        scoreJson(id: 'p2', name: 'Борис', emoji: '🐻', score: 300),
+        scoreJson(id: 'p3', name: 'Ушёл', isActive: false),
+      ],
+    );
+    await pumpConnected(tester, lobbyClient());
+
+    expect(server.lastQuery, {'role': 'host', 'token': 'tok'});
     expect(find.text('ABCD'), findsOneWidget);
     expect(find.text('Лобби — ждём игроков'), findsOneWidget);
     expect(find.text('Игроки (2/12)'), findsOneWidget);
@@ -66,112 +122,189 @@ void main() {
     expect(find.text('Начать игру'), findsOneWidget);
   });
 
-  testWidgets('start switches to running and offers finish', (tester) async {
-    var status = 'lobby';
-    final client = ApiClient(
-      baseUrl: 'http://x',
-      httpClient: MockClient((request) async {
-        if (request.method == 'POST' && request.url.path == '/api/sessions') {
-          return jsonResponse({'session': sessionJson(), 'room_code': 'ABCD'});
-        }
-        if (request.method == 'POST' &&
-            request.url.path == '/api/sessions/ABCD/start') {
-          status = 'running';
-          return jsonResponse(sessionJson(status: 'running'));
-        }
-        if (request.url.path == '/api/sessions/ABCD') {
-          return jsonResponse({
-            'session': sessionJson(status: status),
-            'players': [playerJson()],
-          });
-        }
-        fail('unexpected ${request.method} ${request.url}');
-      }),
-    );
-    await tester.pumpWidget(wrap(client));
-    await tester.pumpAndSettle();
+  wsTestWidgets('start switches to running and offers finish', (tester) async {
+    final client = restClient((method, path, body) async {
+      if (method == 'POST' && path == '/api/sessions') {
+        return {'session': sessionJson(), 'room_code': 'ABCD'};
+      }
+      if (method == 'POST' && path == '/api/sessions/ABCD/start') {
+        return sessionJson(status: 'running');
+      }
+      fail('unexpected $method $path');
+    });
+    await pumpConnected(tester, client);
 
     await tester.tap(find.text('Начать игру'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    server.broadcast({
+      'type': 'round',
+      'event': 'started',
+      'module': 'funniest_answer',
+      'index': 1,
+      'total': 2,
+    });
+    await pumpRealIo(tester, ms: 100);
 
     expect(find.text('Игра идёт'), findsOneWidget);
     expect(find.text('Завершить игру'), findsOneWidget);
     expect(find.text('Начать игру'), findsNothing);
+    expect(find.text('Раунд 1 из 2'), findsOneWidget);
   });
 
-  testWidgets('+100 sends delta and refreshes score', (tester) async {
-    var score = 0;
-    final client = ApiClient(
-      baseUrl: 'http://x',
-      httpClient: MockClient((request) async {
-        if (request.method == 'POST' && request.url.path == '/api/sessions') {
-          return jsonResponse({'session': sessionJson(), 'room_code': 'ABCD'});
-        }
-        if (request.url.path == '/api/sessions/ABCD/players/p1/score') {
-          expect(jsonDecode(request.body), {'delta': 100});
-          score += 100;
-          return jsonResponse({'ok': true, 'score': score});
-        }
-        if (request.url.path == '/api/sessions/ABCD') {
-          return jsonResponse({
-            'session': sessionJson(),
-            'players': [playerJson(score: score)],
-          });
-        }
-        fail('unexpected ${request.method} ${request.url}');
-      }),
+  wsTestWidgets('host button ids are forwarded verbatim as host_action', (
+    tester,
+  ) async {
+    final client = restClient((method, path, body) async {
+      if (method == 'POST' && path == '/api/sessions') {
+        return {'session': sessionJson(), 'room_code': 'ABCD'};
+      }
+      fail('unexpected $method $path');
+    });
+    server.snapshot = runningSnapshot(
+      view: {
+        'type': 'button_grid',
+        'buttons': [
+          {'id': 'show', 'label': 'Показать вопрос'},
+        ],
+      },
     );
-    await tester.pumpWidget(wrap(client));
-    await tester.pumpAndSettle();
+    await pumpConnected(tester, client);
+
+    await tester.ensureVisible(find.text('Показать вопрос'));
+    await tester.pump();
+    await tester.tap(find.text('Показать вопрос'));
+    await waitForIo(
+      tester,
+      () => server.received.any((m) => m['type'] == 'host_action'),
+    );
+    expect(server.received.last, {
+      'type': 'host_action',
+      'action': 'show',
+      'payload': <String, dynamic>{},
+    });
+  });
+
+  wsTestWidgets('host text_input submits resolve with text', (tester) async {
+    final client = restClient((method, path, body) async {
+      if (method == 'POST' && path == '/api/sessions') {
+        return {'session': sessionJson(), 'room_code': 'ABCD'};
+      }
+      fail('unexpected $method $path');
+    });
+    server.snapshot = runningSnapshot(
+      module: 'betting',
+      view: {'type': 'text_input', 'prompt': 'Правильный ответ'},
+    );
+    await pumpConnected(tester, client);
+
+    await tester.ensureVisible(find.byType(TextField));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'мандарин');
+    await tester.tap(find.text('Отправить'));
+    await waitForIo(
+      tester,
+      () => server.received.any((m) => m['type'] == 'host_action'),
+    );
+    expect(server.received.last, {
+      'type': 'host_action',
+      'action': 'resolve',
+      'payload': {'text': 'мандарин'},
+    });
+  });
+
+  wsTestWidgets('+100 sends delta and roster updates from scores message', (
+    tester,
+  ) async {
+    final client = restClient((method, path, body) async {
+      if (method == 'POST' && path == '/api/sessions') {
+        return {'session': sessionJson(), 'room_code': 'ABCD'};
+      }
+      if (path == '/api/sessions/ABCD/players/p1/score') {
+        expect(jsonDecode(body!), {'delta': 100});
+        return {'ok': true, 'score': 100};
+      }
+      fail('unexpected $method $path');
+    });
+    await pumpConnected(tester, client);
     expect(find.text('0'), findsOneWidget);
 
     await tester.ensureVisible(find.byTooltip('+100'));
-    await tester.pumpAndSettle();
+    await tester.pump();
     await tester.tap(find.byTooltip('+100'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    server.broadcast({
+      'type': 'scores',
+      'scores': [scoreJson(score: 100)],
+    });
+    await pumpRealIo(tester, ms: 100);
     expect(find.text('100'), findsOneWidget);
   });
 
-  testWidgets('kick asks confirmation then removes player', (tester) async {
+  wsTestWidgets('kick asks confirmation then removes player', (tester) async {
     var kicked = false;
-    final client = ApiClient(
-      baseUrl: 'http://x',
-      httpClient: MockClient((request) async {
-        if (request.method == 'POST' && request.url.path == '/api/sessions') {
-          return jsonResponse({'session': sessionJson(), 'room_code': 'ABCD'});
-        }
-        if (request.method == 'DELETE' &&
-            request.url.path == '/api/sessions/ABCD/players/p1') {
-          kicked = true;
-          return jsonResponse({}, status: 204);
-        }
-        if (request.url.path == '/api/sessions/ABCD') {
-          return jsonResponse({
-            'session': sessionJson(),
-            'players': kicked ? [] : [playerJson()],
-          });
-        }
-        fail('unexpected ${request.method} ${request.url}');
-      }),
-    );
-    await tester.pumpWidget(wrap(client));
-    await tester.pumpAndSettle();
+    final client = restClient((method, path, body) async {
+      if (method == 'POST' && path == '/api/sessions') {
+        return {'session': sessionJson(), 'room_code': 'ABCD'};
+      }
+      if (method == 'DELETE' && path == '/api/sessions/ABCD/players/p1') {
+        kicked = true;
+        return {'status': 204};
+      }
+      fail('unexpected $method $path');
+    });
+    await pumpConnected(tester, client);
 
     await tester.ensureVisible(find.byTooltip('Выгнать'));
-    await tester.pumpAndSettle();
+    await tester.pump();
     await tester.tap(find.byTooltip('Выгнать'));
     await tester.pumpAndSettle();
     expect(find.text('Выгнать Аня?'), findsOneWidget);
     expect(kicked, isFalse);
 
     await tester.tap(find.widgetWithText(FilledButton, 'Выгнать'));
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(kicked, isTrue);
+    server.broadcast({
+      'type': 'scores',
+      'scores': [scoreJson(isActive: false)],
+    });
+    await pumpRealIo(tester, ms: 100);
     expect(find.text('Аня'), findsNothing);
     expect(find.text('Игроки (0/12)'), findsOneWidget);
   });
 
-  testWidgets('room creation failure shows friendly error', (tester) async {
+  wsTestWidgets('round.completed switches finish label to show results', (
+    tester,
+  ) async {
+    final client = restClient((method, path, body) async {
+      if (method == 'POST' && path == '/api/sessions') {
+        return {'session': sessionJson(), 'room_code': 'ABCD'};
+      }
+      fail('unexpected $method $path');
+    });
+    server.snapshot = runningSnapshot();
+    await pumpConnected(tester, client);
+    expect(find.text('Завершить игру'), findsOneWidget);
+
+    server.broadcast({'type': 'round', 'event': 'completed'});
+    await pumpRealIo(tester, ms: 100);
+    expect(
+      find.text('Завершить игру и показать итоги'),
+      findsOneWidget,
+    );
+    expect(find.text('Раунды закончились.'), findsOneWidget);
+  });
+
+  wsTestWidgets('room closed by host shows exit overlay', (tester) async {
+    await pumpConnected(tester, lobbyClient());
+
+    server.broadcast({'type': 'error', 'message': 'room closed by host'});
+    await pumpRealIo(tester, ms: 100);
+    expect(find.text('Комната закрыта.'), findsOneWidget);
+    expect(find.text('На главную'), findsOneWidget);
+  });
+
+  wsTestWidgets('room creation failure shows friendly error', (tester) async {
     final client = ApiClient(
       baseUrl: 'http://x',
       httpClient: MockClient(

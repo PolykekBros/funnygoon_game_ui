@@ -7,12 +7,18 @@ import '../../api/api_client.dart';
 import '../../api/api_exception.dart';
 import '../../api/models.dart';
 import '../../api/sessions_api.dart';
+import '../../audio/sound_player.dart';
+import '../../sdui/sdui_view.dart';
+import '../../state/room_store.dart';
 import '../../state/session_store.dart';
 import '../../theme/palette.dart';
+import '../../ws/messages.dart';
+import '../../ws/ws_client.dart';
+import '../room/room_shell.dart';
 
-/// Opens a room on entry, then shows the shareable code + lobby roster.
-/// REST polling keeps the roster fresh until the WS stage lands; once the
-/// game starts, live control moves to the host remote (Stage 4).
+/// Opens a room on entry, then runs the live host remote: shareable code,
+/// WS-driven roster, round control (`button_grid` ids forwarded verbatim),
+/// manual score/kick and the finish flow.
 class RoomPage extends StatefulWidget {
   const RoomPage({
     super.key,
@@ -20,14 +26,16 @@ class RoomPage extends StatefulWidget {
     required this.store,
     this.gameId,
     this.gameTitle,
-    this.pollInterval = const Duration(seconds: 3),
+    this.clientFactory,
   });
 
   final ApiClient apiClient;
   final SessionStore store;
   final String? gameId;
   final String? gameTitle;
-  final Duration pollInterval;
+
+  /// Test seam: build the host WS client for [roomCode] (fake server).
+  final WsClient Function(String roomCode)? clientFactory;
 
   @override
   State<RoomPage> createState() => _RoomPageState();
@@ -37,11 +45,13 @@ class _RoomPageState extends State<RoomPage> {
   late final SessionsApi _api = SessionsApi(widget.apiClient);
 
   Session? _session;
-  List<Player> _players = const [];
   String? _fatalError;
   String? _actionError;
   bool _busy = false;
-  Timer? _pollTimer;
+
+  RoomStore? _room;
+  SoundPlayer? _sounds;
+  RoomErrorListener? _errors;
 
   String? get _token => widget.store.hostToken;
 
@@ -53,8 +63,19 @@ class _RoomPageState extends State<RoomPage> {
 
   @override
   void dispose() {
-    _pollTimer?.cancel();
+    _teardownRoom();
     super.dispose();
+  }
+
+  void _teardownRoom() {
+    _errors?.dispose();
+    _errors = null;
+    _sounds?.dispose();
+    _sounds = null;
+    final room = _room;
+    _room = null;
+    room?.removeListener(_onRoomChanged);
+    room?.dispose();
   }
 
   Future<void> _openRoom() async {
@@ -67,33 +88,32 @@ class _RoomPageState extends State<RoomPage> {
       final session = await _api.create(token: token, gameId: widget.gameId);
       if (!mounted) return;
       setState(() => _session = session);
-      await _refreshRoster();
-      _pollTimer = Timer.periodic(widget.pollInterval, (_) => _refreshRoster());
+      _connectRoom(session.roomCode, token);
     } on ApiException catch (e) {
       if (mounted) setState(() => _fatalError = e.userMessage);
     }
   }
 
-  Future<void> _refreshRoster() async {
-    final session = _session;
-    if (session == null || _busy) return;
-    try {
-      final info = await _api.info(session.roomCode);
-      if (!mounted) return;
-      setState(() {
-        _session = info.session;
-        _players = info.players.where((p) => p.isActive).toList();
-      });
-      if (info.session.status != SessionStatus.lobby) {
-        _pollTimer?.cancel();
-      }
-    } on ApiException catch (e) {
-      // Transient poll failures are non-fatal; keep the last roster.
-      if (e.isNotFound && mounted) {
-        _pollTimer?.cancel();
-        setState(() => _fatalError = e.userMessage);
-      }
-    }
+  void _connectRoom(String code, String token) {
+    _teardownRoom();
+    final client =
+        widget.clientFactory?.call(code) ??
+        WsClient(
+          baseUrl: widget.apiClient.baseUrl,
+          roomCode: code,
+          role: WsRole.host,
+          token: token,
+        );
+    final room = RoomStore(client);
+    room.addListener(_onRoomChanged);
+    _room = room;
+    _sounds = SoundPlayer(room: room, settings: widget.store);
+    _errors = RoomErrorListener(room, ScaffoldMessenger.of(context));
+    room.connect();
+  }
+
+  void _onRoomChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _runAction(Future<void> Function() action) async {
@@ -108,8 +128,6 @@ class _RoomPageState extends State<RoomPage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-    // Refresh after _busy clears, otherwise _refreshRoster would bail out.
-    await _refreshRoster();
   }
 
   Future<void> _start() async {
@@ -120,7 +138,6 @@ class _RoomPageState extends State<RoomPage> {
       final updated = await _api.start(session.roomCode, token: token);
       if (mounted) setState(() => _session = updated);
     });
-    _pollTimer?.cancel();
   }
 
   Future<void> _finish() async {
@@ -157,7 +174,6 @@ class _RoomPageState extends State<RoomPage> {
     final token = _token;
     final session = _session;
     if (token == null || session == null) return;
-    _pollTimer?.cancel();
     try {
       await _api.abort(session.roomCode, token: token);
       if (mounted) Navigator.of(context).pop();
@@ -166,7 +182,7 @@ class _RoomPageState extends State<RoomPage> {
     }
   }
 
-  Future<void> _kick(Player player) async {
+  Future<void> _kick(ScoreEntry player) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -189,18 +205,18 @@ class _RoomPageState extends State<RoomPage> {
     final session = _session;
     if (token == null || session == null) return;
     await _runAction(
-      () => _api.kick(session.roomCode, player.id, token: token),
+      () => _api.kick(session.roomCode, player.playerId, token: token),
     );
   }
 
-  Future<void> _adjustScore(Player player, int delta) async {
+  Future<void> _adjustScore(ScoreEntry player, int delta) async {
     final token = _token;
     final session = _session;
     if (token == null || session == null) return;
     await _runAction(
       () => _api.adjustScore(
         session.roomCode,
-        player.id,
+        player.playerId,
         token: token,
         delta: delta,
       ),
@@ -216,10 +232,41 @@ class _RoomPageState extends State<RoomPage> {
     ).showSnackBar(const SnackBar(content: Text('Код комнаты скопирован')));
   }
 
+  /// Host `button_grid` ids are protocol actions — forward verbatim.
+  /// Host `text_input` (betting resolve) submits `resolve {text}`.
+  void _onHostViewAction(Map<String, dynamic> payload) {
+    final room = _room;
+    if (room == null) return;
+    final choice = payload['choice'];
+    if (choice is String) {
+      room.sendHostAction(choice);
+      return;
+    }
+    final text = payload['text'];
+    if (text is String) room.sendHostAction('resolve', {'text': text});
+  }
+
+  SessionStatus get _status {
+    final room = _room;
+    if (room != null) {
+      return switch (room.phase) {
+        RoomPhase.lobby => SessionStatus.lobby,
+        RoomPhase.running => SessionStatus.running,
+        RoomPhase.finished => SessionStatus.finished,
+      };
+    }
+    return _session?.status ?? SessionStatus.lobby;
+  }
+
+  List<ScoreEntry> get _players =>
+      (_room?.scores ?? const []).where((p) => p.isActive).toList();
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final session = _session;
+    final room = _room;
+    final status = _status;
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.gameTitle ?? 'Свободное лобби'),
@@ -245,92 +292,171 @@ class _RoomPageState extends State<RoomPage> {
             )
           : session == null
           ? const Center(child: CircularProgressIndicator())
-          : Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 560),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _RoomCodeCard(code: session.roomCode, onCopy: _copyCode),
-                      const SizedBox(height: 16),
-                      _StatusBanner(status: session.status),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Text(
-                            'Игроки (${_players.length}/12)',
-                            style: theme.textTheme.titleLarge,
-                          ),
-                          const Spacer(),
-                          IconButton(
-                            tooltip: 'Обновить',
-                            onPressed: _refreshRoster,
-                            icon: const Icon(Icons.refresh),
-                          ),
-                        ],
-                      ),
-                      if (_players.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 24),
-                          child: Text(
-                            'Пока никто не зашёл.\nПродиктуйте гостям код комнаты 🎄',
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              color: theme.festive.snowMuted,
+          : Stack(
+              children: [
+                Column(
+                  children: [
+                    if (room != null) ConnectionBanner(status: room.connection),
+                    Expanded(
+                      child: Center(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(24),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 560),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _RoomCodeCard(
+                                  code: session.roomCode,
+                                  onCopy: _copyCode,
+                                ),
+                                const SizedBox(height: 16),
+                                _StatusBanner(status: status),
+                                if (status == SessionStatus.running &&
+                                    room != null) ...[
+                                  const SizedBox(height: 16),
+                                  _HostRemotePanel(
+                                    room: room,
+                                    reduceMotion: widget.store.reduceMotion,
+                                    onAction: _onHostViewAction,
+                                  ),
+                                ],
+                                const SizedBox(height: 16),
+                                Text(
+                                  'Игроки (${_players.length}/12)',
+                                  style: theme.textTheme.titleLarge,
+                                ),
+                                if (_players.isEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 24,
+                                    ),
+                                    child: Text(
+                                      'Пока никто не зашёл.\nПродиктуйте гостям код комнаты 🎄',
+                                      textAlign: TextAlign.center,
+                                      style: theme.textTheme.bodyLarge
+                                          ?.copyWith(
+                                            color: theme.festive.snowMuted,
+                                          ),
+                                    ),
+                                  )
+                                else
+                                  for (final player in _players)
+                                    _PlayerTile(
+                                      player: player,
+                                      busy: _busy,
+                                      onPlus: () => _adjustScore(player, 100),
+                                      onMinus: () => _adjustScore(player, -100),
+                                      onKick: () => _kick(player),
+                                    ),
+                                if (_actionError != null) ...[
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    _actionError!,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: theme.colorScheme.error,
+                                    ),
+                                  ),
+                                ],
+                                const SizedBox(height: 16),
+                                if (status == SessionStatus.lobby)
+                                  FilledButton.icon(
+                                    onPressed: _busy ? null : _start,
+                                    icon: const Icon(Icons.play_arrow),
+                                    label: const Text('Начать игру'),
+                                  )
+                                else if (status == SessionStatus.running)
+                                  FilledButton.icon(
+                                    onPressed: _busy ? null : _finish,
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: AppPalette.firGreen,
+                                    ),
+                                    icon: const Icon(Icons.flag),
+                                    label: Text(
+                                      room?.playlistDone ?? false
+                                          ? 'Завершить игру и показать итоги'
+                                          : 'Завершить игру',
+                                    ),
+                                  ),
+                                if (room?.playlistDone ?? false) ...[
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'Все раунды сыграны — завершите игру, '
+                                    'чтобы сохранить итоги.',
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.festive.gold,
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
-                        )
-                      else
-                        for (final player in _players)
-                          _PlayerTile(
-                            player: player,
-                            busy: _busy,
-                            onPlus: () => _adjustScore(player, 100),
-                            onMinus: () => _adjustScore(player, -100),
-                            onKick: () => _kick(player),
-                          ),
-                      if (_actionError != null) ...[
-                        const SizedBox(height: 12),
-                        Text(
-                          _actionError!,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: theme.colorScheme.error),
                         ),
-                      ],
-                      const SizedBox(height: 16),
-                      if (session.status == SessionStatus.lobby)
-                        FilledButton.icon(
-                          onPressed: _busy ? null : _start,
-                          icon: const Icon(Icons.play_arrow),
-                          label: const Text('Начать игру'),
-                        )
-                      else if (session.status == SessionStatus.running)
-                        FilledButton.icon(
-                          onPressed: _busy ? null : _finish,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppPalette.firGreen,
-                          ),
-                          icon: const Icon(Icons.flag),
-                          label: const Text('Завершить игру'),
-                        ),
-                      if (session.status == SessionStatus.running) ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          'Игра идёт. Полноценный пульт раундов появится '
-                          'в следующем этапе — пока доступны счёт и завершение.',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.festive.snowMuted,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
+                if (room?.roomClosed ?? false)
+                  Positioned.fill(
+                    child: RoomExitOverlay(
+                      message: 'Комната закрыта.',
+                      onExit: () => Navigator.of(context).pop(),
+                    ),
+                  ),
+              ],
             ),
+    );
+  }
+}
+
+/// Live round control: renders the host SDUI view and forwards actions.
+class _HostRemotePanel extends StatelessWidget {
+  const _HostRemotePanel({
+    required this.room,
+    required this.reduceMotion,
+    required this.onAction,
+  });
+
+  final RoomStore room;
+  final bool reduceMotion;
+  final SduiAction onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final view = room.view;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (room.roundModule != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              'Раунд ${room.roundIndex ?? '?'} из ${room.totalRounds ?? '?'}',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.labelLarge
+                  ?.copyWith(color: theme.festive.iceBlue),
+            ),
+          ),
+        if (view != null)
+          SduiRegistry.build(
+            view,
+            key: ValueKey(room.viewSeq),
+            onAction: onAction,
+            reduceMotion: reduceMotion,
+          )
+        else
+          Text(
+            room.playlistDone
+                ? 'Раунды закончились.'
+                : 'Ждём экран раунда от сервера…',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium
+                ?.copyWith(color: theme.festive.snowMuted),
+          ),
+      ],
     );
   }
 }
@@ -415,7 +541,7 @@ class _PlayerTile extends StatelessWidget {
     required this.onKick,
   });
 
-  final Player player;
+  final ScoreEntry player;
   final bool busy;
   final VoidCallback onPlus;
   final VoidCallback onMinus;

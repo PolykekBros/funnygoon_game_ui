@@ -60,18 +60,25 @@ five rounds, hardening, web hosting) — see the API repo's `docs/roadmap.md`.
       rebuild, fake-server WS integration — 78 tests green.
 - Connection banner widget lands with the role shells in Stage 4.
 
-## Stage 4 — Three roles end-to-end
+## Stage 4 — Three roles end-to-end ✅
 
-- [ ] **Player**: join form (code + name + emoji, preflight GET), controller
-      shell, reconnect after lock/kill (persisted token), kicked handling.
-- [ ] **Screen**: TV shell (scaled typography, garland, snow), lobby roster,
+- [x] **Player**: join form (code + name + emoji, preflight GET), controller
+      shell, reconnect after lock/kill (persisted token), kicked handling,
+      rejoin card on the landing.
+- [x] **Screen**: TV shell (scaled typography, garland, snow), lobby roster,
       round banner (index/total), between-round leaderboard from `scores`,
       final podium on `finished`.
-- [ ] **Host remote**: live `button_grid` forwarding, betting flow (`side:<id>`
-      buttons → host `text_input` → `resolve {text}`), manual score/kick
-      mid-game, finish flow on `round.completed`.
-- [ ] End-to-end manual script: all five rounds played through with 3+ phones.
-- [ ] Tests: role flows with a fake WS server; widget tests per role shell.
+- [x] **Host remote**: REST polling replaced by the live WS connection;
+      `button_grid` ids forwarded verbatim as `host_action`, betting flow
+      (`side:<id>` buttons → host `text_input` → `resolve {text}`), manual
+      score/kick mid-game, finish flow on `round.completed`.
+- [x] Shared role shell: connection banner, transient-error snackbars,
+      kick / room-closed exit overlays. Backend now broadcasts
+      `room closed by host` on abort (backend commit `81c3397`).
+- [x] Tests: role flows against a fake WS server (`test/ws/fake_ws_server.dart`
+      + real-IO helpers), widget tests per role shell — 99 tests green.
+- [ ] End-to-end manual script: all five rounds played through with 3+ phones
+      (manual check against a running backend).
 
 ## Stage 5 — Polish + deploy
 

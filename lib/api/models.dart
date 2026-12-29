@@ -171,6 +171,14 @@ class ScoreEntry {
     score: (json['score'] as num).toInt(),
     isActive: (json['is_active'] as bool?) ?? true,
   );
+
+  Map<String, dynamic> toJson() => {
+    'player_id': playerId,
+    'name': name,
+    'emoji': emoji,
+    'score': score,
+    'is_active': isActive,
+  };
 }
 
 /// Result of `POST /api/sessions/{code}/join`.

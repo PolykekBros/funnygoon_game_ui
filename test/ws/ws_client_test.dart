@@ -1,78 +1,13 @@
 @TestOn('vm')
 library;
 
-import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funnygoon_game_ui/ws/messages.dart';
 import 'package:funnygoon_game_ui/ws/ws_client.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
-/// Minimal fake room server: snapshots on connect, echoes pings, can drop
-/// connections on demand to exercise reconnects.
-class FakeWsServer {
-  late HttpServer _server;
-  final connections = <WebSocket>[];
-  final received = <Map<String, dynamic>>[];
-  int connectCount = 0;
-  bool rejectUpgrade = false;
-  Map<String, dynamic> snapshot = {
-    'type': 'state',
-    'role': 'player',
-    'view': {'status': 'lobby', 'scores': <Object>[]},
-  };
-
-  String get baseUrl => 'http://127.0.0.1:${_server.port}';
-
-  Future<void> start() async {
-    _server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    _server.listen((request) async {
-      if (rejectUpgrade || !WebSocketTransformer.isUpgradeRequest(request)) {
-        request.response.statusCode = HttpStatus.unauthorized;
-        await request.response.close();
-        return;
-      }
-      connectCount++;
-      lastQuery = request.uri.queryParameters;
-      final socket = await WebSocketTransformer.upgrade(request);
-      connections.add(socket);
-      socket.add(jsonEncode(snapshot));
-      socket.listen(
-        (raw) {
-          if (raw is! String) return;
-          final message = jsonDecode(raw) as Map<String, dynamic>;
-          received.add(message);
-          if (message['type'] == 'ping') {
-            socket.add('{"type":"pong"}');
-          }
-        },
-        onDone: () => connections.remove(socket),
-        onError: (Object _) => connections.remove(socket),
-      );
-    });
-  }
-
-  Map<String, String> lastQuery = const {};
-
-  void broadcast(Map<String, dynamic> message) {
-    for (final socket in connections) {
-      socket.add(jsonEncode(message));
-    }
-  }
-
-  Future<void> dropAll() async {
-    for (final socket in List.of(connections)) {
-      await socket.close();
-    }
-    connections.clear();
-  }
-
-  Future<void> stop() async {
-    await dropAll();
-    await _server.close(force: true);
-  }
-}
+import 'fake_ws_server.dart';
 
 void main() {
   late FakeWsServer server;

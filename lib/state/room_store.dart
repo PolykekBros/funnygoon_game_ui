@@ -33,6 +33,8 @@ class RoomStore extends ChangeNotifier {
   int? _timerSeconds;
   String? _lastError;
   bool _kicked = false;
+  bool _roomClosed = false;
+  bool _playlistDone = false;
   String? _pendingSound;
   int _soundSeq = 0;
   int _viewSeq = 0;
@@ -53,6 +55,12 @@ class RoomStore extends ChangeNotifier {
   int? get timerSeconds => _timerSeconds;
   String? get lastError => _lastError;
   bool get kicked => _kicked;
+
+  /// Host aborted the room — clients must exit to landing.
+  bool get roomClosed => _roomClosed;
+
+  /// `round.completed`: playlist exhausted, host should finish the game.
+  bool get playlistDone => _playlistDone;
 
   /// Latest sound effect name + sequence, consumed by the sound player.
   String? get pendingSound => _pendingSound;
@@ -95,6 +103,7 @@ class RoomStore extends ChangeNotifier {
       case ErrorMessage(:final message):
         _lastError = message;
         if (message.contains('kicked')) _kicked = true;
+        if (message.contains('room closed')) _roomClosed = true;
       case PongMessage():
         return;
       case UnknownServerMessage():
@@ -117,6 +126,8 @@ class RoomStore extends ChangeNotifier {
     _roundIndex = (view['round_index'] as num?)?.toInt();
     _totalRounds = (view['total_rounds'] as num?)?.toInt();
     _timerSeconds = null;
+    // Running snapshot without a module = between rounds / playlist done.
+    _playlistDone = _phase == RoomPhase.running && _roundModule == null;
     _setView(view['view'] as Map<String, dynamic>?);
   }
 
@@ -124,16 +135,19 @@ class RoomStore extends ChangeNotifier {
     switch (event) {
       case 'started':
         _phase = RoomPhase.running;
+        _playlistDone = false;
         _roundModule = module;
         _roundIndex = index;
         _totalRounds = total;
         _timerSeconds = null;
       case 'completed':
         // Playlist exhausted: leaderboard stays until the host finishes.
+        _playlistDone = true;
         _roundModule = null;
         _timerSeconds = null;
       case 'finished':
         _phase = RoomPhase.finished;
+        _playlistDone = false;
         _roundModule = null;
         _timerSeconds = null;
     }

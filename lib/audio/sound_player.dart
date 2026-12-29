@@ -16,6 +16,10 @@ class SoundPlayer {
     required this._settings,
     AudioPlayer? player,
   }) : _player = player ?? AudioPlayer() {
+    // Creation fails where no audio platform exists (tests, unsupported
+    // hosts); consume the error so it never becomes an unhandled async one.
+    // ignore: invalid_use_of_visible_for_testing_member
+    unawaited(_player.creatingCompleter.future.then((_) {}, onError: (_) {}));
     _lastSeq = _room.soundSeq;
     _room.addListener(_onRoomChanged);
   }
@@ -47,6 +51,6 @@ class SoundPlayer {
 
   void dispose() {
     _room.removeListener(_onRoomChanged);
-    unawaited(_player.dispose());
+    unawaited(_player.dispose().then((_) {}, onError: (Object _) {}));
   }
 }

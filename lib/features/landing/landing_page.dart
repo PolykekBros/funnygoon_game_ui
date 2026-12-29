@@ -10,6 +10,9 @@ import '../../theme/decorations.dart';
 import '../../theme/palette.dart';
 import '../host/host_auth_page.dart';
 import '../host/host_dashboard_page.dart';
+import '../player/player_join_page.dart';
+import '../player/player_room_page.dart';
+import '../screen/screen_code_page.dart';
 
 /// Entry screen: pick a role (Screen / Host / Player) under the snowfall.
 /// Also shows server health and the stored host profile.
@@ -102,9 +105,35 @@ class _LandingPageState extends State<LandingPage> {
     );
   }
 
-  void _comingSoon(String role) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$role появится в следующем этапе 🎄')),
+  void _openScreen() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            ScreenCodePage(apiClient: widget.apiClient, store: widget.store),
+      ),
+    );
+  }
+
+  void _openPlayer() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            PlayerJoinPage(apiClient: widget.apiClient, store: widget.store),
+      ),
+    );
+  }
+
+  void _rejoinPlayer() {
+    final identity = widget.store.playerIdentity;
+    if (identity == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PlayerRoomPage(
+          apiClient: widget.apiClient,
+          store: widget.store,
+          identity: identity,
+        ),
+      ),
     );
   }
 
@@ -160,7 +189,7 @@ class _LandingPageState extends State<LandingPage> {
                               subtitle:
                                   'Большой экран для всех: лобби, раунды и счёт',
                               accent: theme.festive.iceBlue,
-                              onTap: () => _comingSoon('Экран'),
+                              onTap: _openScreen,
                             ),
                             _RoleCard(
                               icon: '🎅',
@@ -191,8 +220,18 @@ class _LandingPageState extends State<LandingPage> {
                               title: 'Игрок',
                               subtitle: 'Войти в комнату по коду с телефона',
                               accent: theme.festive.firGreenBright,
-                              onTap: () => _comingSoon('Режим игрока'),
+                              onTap: _openPlayer,
                             ),
+                            if (widget.store.playerIdentity != null)
+                              _RoleCard(
+                                icon: widget.store.playerIdentity!.emoji,
+                                title:
+                                    'Вернуться как ${widget.store.playerIdentity!.name}',
+                                subtitle:
+                                    'Комната ${widget.store.playerIdentity!.roomCode}',
+                                accent: theme.festive.gold,
+                                onTap: _rejoinPlayer,
+                              ),
                           ],
                         ),
                       ),

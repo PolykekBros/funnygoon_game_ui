@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funnygoon_game_ui/api/api_client.dart';
 import 'package:funnygoon_game_ui/api/models.dart';
 import 'package:funnygoon_game_ui/features/landing/landing_page.dart';
+import 'package:funnygoon_game_ui/features/player/player_join_page.dart';
+import 'package:funnygoon_game_ui/features/screen/screen_code_page.dart';
 import 'package:funnygoon_game_ui/state/session_store.dart';
 import 'package:funnygoon_game_ui/theme/app_theme.dart';
 import 'package:http/http.dart' as http;
@@ -92,6 +94,43 @@ void main() {
     await tester.tap(find.text('Ведущий'));
     await tester.pumpAndSettle();
     expect(find.text('🎅 Вход ведущего'), findsOneWidget);
+  });
+
+  testWidgets('screen card opens code entry', (tester) async {
+    await tester.pumpWidget(wrap(clientWith()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Экран'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ScreenCodePage), findsOneWidget);
+    expect(find.text('Экран для телевизора'), findsOneWidget);
+  });
+
+  testWidgets('player card opens join page', (tester) async {
+    await tester.pumpWidget(wrap(clientWith()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Игрок'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PlayerJoinPage), findsOneWidget);
+    expect(find.text('Войти в комнату'), findsOneWidget);
+  });
+
+  testWidgets('stored player identity shows rejoin card', (tester) async {
+    await store.savePlayerIdentity(
+      const PlayerIdentity(
+        roomCode: 'ABCD',
+        playerId: 'p1',
+        reconnectToken: 'rtok',
+        name: 'Аня',
+        emoji: '🦊',
+      ),
+    );
+    await tester.pumpWidget(wrap(clientWith()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Вернуться как Аня'), findsOneWidget);
+    expect(find.text('Комната ABCD'), findsOneWidget);
   });
 
   testWidgets('stored valid token shows profile name', (tester) async {
