@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../api/api_client.dart';
 import '../../theme/palette.dart';
 
 /// `text_display` — {title?, text}: a question, story beat or instruction.
@@ -34,7 +35,11 @@ class TextDisplayView extends StatelessWidget {
             if (imageUrl == 'builtin:snowman')
               const Text('⛄', textAlign: TextAlign.center, style: TextStyle(fontSize: 128))
             else if (imageUrl != null)
-              if (uri != null && uri.scheme == 'https' && uri.host.isNotEmpty && uri.userInfo.isEmpty)
+              if (uri != null &&
+                  (uri.scheme == 'https' ||
+                      (uri.scheme == 'http' && uri.host == Uri.parse(ApiClient.defaultBaseUrl).host)) &&
+                  uri.host.isNotEmpty &&
+                  uri.userInfo.isEmpty)
                 Image.network(
                   uri.toString(),
                   height: 300,

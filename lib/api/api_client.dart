@@ -75,6 +75,24 @@ class ApiClient {
   Future<dynamic> delete(String path, {String? token}) =>
       _request('DELETE', path, token: token);
 
+  Future<List<String>> uploadImages({required String token, required List<http.MultipartFile> files}) async {
+    final request = http.MultipartRequest('POST', _uri('/api/uploads/images'))
+      ..headers.addAll(_headers(token: token))
+      ..files.addAll(files);
+    final response = await http.Response.fromStream(await _http.send(request));
+    final body = response.body.isEmpty ? null : jsonDecode(response.body);
+    if (response.statusCode >= 400) {
+      final error = body is Map<String, dynamic> ? body['error'] : null;
+      throw ApiException(statusCode: response.statusCode,
+        code: error is Map ? error['code'] as String? ?? 'unknown' : 'unknown',
+        message: error is Map ? error['message'] as String? ?? 'request failed' : 'request failed');
+    }
+    if (body is! List) throw const ApiException.network('invalid upload response');
+    return body.whereType<Map<String, dynamic>>().map((item) => item['url']).whereType<String>().toList();
+  }
+
+  String resolveUrl(String path) => Uri.parse(baseUrl).resolve(path).toString();
+
   /// GET a plain-text endpoint (e.g. /metrics Prometheus exposition).
   Future<String> getText(String path, {String? token}) async {
     final request = http.Request('GET', _uri(path));

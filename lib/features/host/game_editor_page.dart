@@ -392,6 +392,8 @@ class _GameEditorPageState extends State<GameEditorPage> {
               module: draft.module,
               initialConfig: draft.config,
               enabled: !_busy,
+              apiClient: widget.apiClient,
+              hostToken: widget.store.hostToken,
               onChanged: (config) => draft.config = config,
               onValidityChanged: (valid) => draft.configValid = valid,
             ),
