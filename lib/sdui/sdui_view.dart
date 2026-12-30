@@ -21,6 +21,7 @@ abstract final class SduiRegistry {
     'betting_control',
     'player_list',
     'leaderboard',
+    'stack',
   };
 
   static Widget build(
@@ -60,6 +61,25 @@ abstract final class SduiRegistry {
         return PlayerListView(view: view);
       case 'leaderboard':
         return LeaderboardView(view: view);
+      case 'stack':
+        final children = (view['children'] as List?)
+                ?.whereType<Map>()
+                .map((child) => _build(
+                      Map<String, dynamic>.from(child),
+                      onAction,
+                      lockAfterChoice,
+                    ))
+                .toList() ??
+            const <Widget>[];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < children.length; i++) ...[
+              if (i > 0) const SizedBox(height: 8),
+              children[i],
+            ],
+          ],
+        );
       default:
         return UnknownView(type: type);
     }

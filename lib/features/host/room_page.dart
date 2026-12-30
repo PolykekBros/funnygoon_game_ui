@@ -475,6 +475,27 @@ class _HostRemotePanel extends StatelessWidget {
               ),
             ),
           ),
+        if (room.totalRounds != null && room.totalRounds! > 1) ...[
+              DropdownButtonFormField<int>(
+                initialValue: room.roundIndex,
+                decoration: const InputDecoration(labelText: 'Перейти к раунду'),
+                items: [
+                  for (var index = 1; index <= room.totalRounds!; index++)
+                    DropdownMenuItem(
+                      value: index,
+                      child: Text('Раунд $index'),
+                    ),
+                ],
+                onChanged: room.connection == WsConnectionStatus.connected
+                    ? (index) {
+                        if (index != null) {
+                          room.sendHostAction('jump_round', {'index': index - 1});
+                        }
+                      }
+                    : null,
+              ),
+              const SizedBox(height: 8),
+        ],
         if (view != null)
           SduiRegistry.build(
             view,
