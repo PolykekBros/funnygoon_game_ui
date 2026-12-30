@@ -6,7 +6,6 @@ import 'package:funnygoon_game_ui/sdui/widgets/leaderboard_view.dart';
 import 'package:funnygoon_game_ui/sdui/widgets/player_list_view.dart';
 import 'package:funnygoon_game_ui/sdui/widgets/text_display_view.dart';
 import 'package:funnygoon_game_ui/sdui/widgets/text_input_view.dart';
-import 'package:funnygoon_game_ui/sdui/widgets/timer_view.dart';
 import 'package:funnygoon_game_ui/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,11 +20,7 @@ void main() {
         theme: AppTheme.build(),
         home: Scaffold(
           body: SingleChildScrollView(
-            child: SduiRegistry.build(
-              view,
-              onAction: onAction,
-              reduceMotion: true,
-            ),
+            child: SduiRegistry.build(view, onAction: onAction),
           ),
         ),
       ),
@@ -39,14 +34,16 @@ void main() {
       {'type': 'button_grid', 'buttons': <Object>[]}: ButtonGridView,
       {'type': 'betting_control', 'min': 0, 'max': 100, 'bank': 100}:
           BettingControlView,
-      {'type': 'timer', 'seconds': 10}: TimerView,
       {'type': 'player_list', 'players': <Object>[]}: PlayerListView,
       {'type': 'leaderboard', 'scores': <Object>[]}: LeaderboardView,
     };
     for (final entry in cases.entries) {
       await pumpView(tester, entry.key);
-      expect(find.byType(entry.value), findsOneWidget,
-          reason: 'type ${entry.key['type']}');
+      expect(
+        find.byType(entry.value),
+        findsOneWidget,
+        reason: 'type ${entry.key['type']}',
+      );
     }
   });
 
@@ -70,11 +67,11 @@ void main() {
 
   testWidgets('text_input submits text once', (tester) async {
     final actions = <Map<String, dynamic>>[];
-    await pumpView(
-      tester,
-      {'type': 'text_input', 'prompt': 'Ваш ответ', 'max_length': 120},
-      onAction: actions.add,
-    );
+    await pumpView(tester, {
+      'type': 'text_input',
+      'prompt': 'Ваш ответ',
+      'max_length': 120,
+    }, onAction: actions.add);
     await tester.enterText(find.byType(TextField), '  Дед Мороз  ');
     await tester.tap(find.text('Отправить'));
     await tester.pump();
@@ -98,17 +95,13 @@ void main() {
 
   testWidgets('button_grid sends choice and locks after pick', (tester) async {
     final actions = <Map<String, dynamic>>[];
-    await pumpView(
-      tester,
-      {
-        'type': 'button_grid',
-        'buttons': [
-          {'id': 'truth', 'label': 'Правда'},
-          {'id': 'lie', 'label': 'Ложь'},
-        ],
-      },
-      onAction: actions.add,
-    );
+    await pumpView(tester, {
+      'type': 'button_grid',
+      'buttons': [
+        {'id': 'truth', 'label': 'Правда'},
+        {'id': 'lie', 'label': 'Ложь'},
+      ],
+    }, onAction: actions.add);
     await tester.tap(find.text('Правда'));
     await tester.pump();
     expect(actions, [
@@ -121,11 +114,12 @@ void main() {
 
   testWidgets('betting_control sends stake and guess', (tester) async {
     final actions = <Map<String, dynamic>>[];
-    await pumpView(
-      tester,
-      {'type': 'betting_control', 'min': 50, 'max': 200, 'bank': 300},
-      onAction: actions.add,
-    );
+    await pumpView(tester, {
+      'type': 'betting_control',
+      'min': 50,
+      'max': 200,
+      'bank': 300,
+    }, onAction: actions.add);
     expect(find.text('Ваш банк: 300'), findsOneWidget);
     await tester.tap(find.text('Вариант Б'));
     await tester.pump();
@@ -140,24 +134,22 @@ void main() {
 
   testWidgets('betting_control blocks bet when bank too small', (tester) async {
     final actions = <Map<String, dynamic>>[];
-    await pumpView(
-      tester,
-      {'type': 'betting_control', 'min': 100, 'max': 200, 'bank': 50},
-      onAction: actions.add,
-    );
+    await pumpView(tester, {
+      'type': 'betting_control',
+      'min': 100,
+      'max': 200,
+      'bank': 50,
+    }, onAction: actions.add);
     expect(find.text('Недостаточно очков для ставки'), findsOneWidget);
     await tester.tap(find.text('Вариант А'), warnIfMissed: false);
     await tester.pump();
     expect(actions, isEmpty);
   });
 
-  testWidgets('timer shows seconds and urgency', (tester) async {
+  testWidgets('legacy timer views are not displayed', (tester) async {
     await pumpView(tester, {'type': 'timer', 'seconds': 4});
-    expect(find.text('4'), findsOneWidget);
-    expect(find.text('Время почти вышло!'), findsOneWidget);
-    await pumpView(tester, {'type': 'timer', 'seconds': 30});
-    expect(find.text('30'), findsOneWidget);
-    expect(find.text('Осталось секунд'), findsOneWidget);
+    expect(find.text('4'), findsNothing);
+    expect(find.byType(UnknownView), findsNothing);
   });
 
   testWidgets('player_list renders roster chips', (tester) async {

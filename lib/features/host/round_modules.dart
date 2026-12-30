@@ -18,28 +18,12 @@ const funniestAnswerDefaultQuestions = <String>[
   'Что происходит в чате домохозяек в 3 часа ночи?',
 ];
 
-const guessTheAnswerDefaultQuestions = <String>[
-  'Какое ваше самое странное пищевое пристрастие?',
-  'Что вы гуглили последним?',
-  'Ваш самый нелепый страх?',
-  'Какую суперспособность вы бы выбрали и почему?',
-  'Самая бесполезная покупка в вашей жизни?',
-  'Что вы делаете, когда думаете, что никто не видит?',
-  'Ваш худший подкат в истории?',
-  'Какой звук вас бесит больше всего?',
-  'Что бы вы сделали первым делом в зомби-апокалипсис?',
-  'Ваше самое странное сновидение?',
-];
-
 enum RoundFieldKind {
   /// Single question shown on the TV (`config.question`).
   question,
 
   /// Editable list of questions (`config.questions: [{text}]`).
   questions,
-
-  /// Whole seconds (`config.timers.<key>`).
-  timer,
 
   /// Points (`config.scoring.<key>`).
   score,
@@ -62,7 +46,6 @@ class RoundField {
     required this.kind,
     required this.label,
     this.configKey,
-    this.timersKey,
     this.scoringKey,
     this.defaultValue,
     this.hint,
@@ -73,9 +56,6 @@ class RoundField {
 
   /// Top-level config key (question/text/toggle/number kinds).
   final String? configKey;
-
-  /// Key inside `config.timers` (timer kind).
-  final String? timersKey;
 
   /// Key inside `config.scoring` (score kind).
   final String? scoringKey;
@@ -123,18 +103,6 @@ const knownRoundModules = <RoundModuleInfo>[
         hint: 'Каждый раунд берёт случайный вопрос из списка',
       ),
       RoundField(
-        kind: RoundFieldKind.timer,
-        timersKey: 'input',
-        label: 'Время на ответ, сек',
-        defaultValue: 60,
-      ),
-      RoundField(
-        kind: RoundFieldKind.timer,
-        timersKey: 'vote',
-        label: 'Время на голосование, сек',
-        defaultValue: 30,
-      ),
-      RoundField(
         kind: RoundFieldKind.score,
         scoringKey: 'per_vote',
         label: 'Очков за каждый голос',
@@ -144,21 +112,14 @@ const knownRoundModules = <RoundModuleInfo>[
   ),
   RoundModuleInfo(
     id: 'guess_the_answer',
-    title: 'Угадай ответ',
+    title: 'Угадай, что ответил(а)',
     description:
-        'Каждому игроку — свой вопрос. Остальные угадывают вслух, что он ответил.',
-    defaultQuestions: guessTheAnswerDefaultQuestions,
+        'Каждому игроку — свой вопрос. Остальные выбирают ответ из четырёх вариантов.',
     fields: [
       RoundField(
         kind: RoundFieldKind.questions,
-        label: 'Вопросы для игроков',
-        hint: 'Раздаются по одному уникальному вопросу на игрока',
-      ),
-      RoundField(
-        kind: RoundFieldKind.timer,
-        timersKey: 'input',
-        label: 'Время на ответ, сек',
-        defaultValue: 60,
+        label: 'Свои вопросы и варианты ответов',
+        hint: 'Задайте три варианта на вопрос. Четвёртый добавит игрок.',
       ),
       RoundField(
         kind: RoundFieldKind.score,
@@ -180,10 +141,7 @@ const knownRoundModules = <RoundModuleInfo>[
         label: 'Вопрос для ставок',
         defaultValue: 'Что съедят быстрее: мандарины или конфеты?',
       ),
-      RoundField(
-        kind: RoundFieldKind.bettingOptions,
-        label: 'Варианты ответа',
-      ),
+      RoundField(kind: RoundFieldKind.bettingOptions, label: 'Варианты ответа'),
       RoundField(
         kind: RoundFieldKind.number,
         configKey: 'max_number',
@@ -197,16 +155,10 @@ const knownRoundModules = <RoundModuleInfo>[
         defaultValue: 10,
       ),
       RoundField(
-        kind: RoundFieldKind.timer,
-        timersKey: 'choice',
-        label: 'Время на выбор стороны, сек',
-        defaultValue: 30,
-      ),
-      RoundField(
-        kind: RoundFieldKind.timer,
-        timersKey: 'stake',
-        label: 'Время на ставку, сек',
-        defaultValue: 45,
+        kind: RoundFieldKind.score,
+        scoringKey: 'winner_bonus',
+        label: 'Бонус победителю сверх выигрыша',
+        defaultValue: 0,
       ),
     ],
   ),
@@ -224,18 +176,6 @@ const knownRoundModules = <RoundModuleInfo>[
         hint: 'Выключите, чтобы начислять баллы только вручную',
       ),
       RoundField(
-        kind: RoundFieldKind.timer,
-        timersKey: 'story',
-        label: 'Время на историю, сек',
-        defaultValue: 60,
-      ),
-      RoundField(
-        kind: RoundFieldKind.timer,
-        timersKey: 'vote',
-        label: 'Время на голосование, сек',
-        defaultValue: 20,
-      ),
-      RoundField(
         kind: RoundFieldKind.score,
         scoringKey: 'per_guess',
         label: 'Очков за верную догадку',
@@ -247,19 +187,13 @@ const knownRoundModules = <RoundModuleInfo>[
     id: 'word_blitz',
     title: 'Словесный блиц',
     description:
-        'Называйте слова по кругу; не успел — выбыл. Последний получает бонус.',
+        'Называйте слова по кругу. Ведущий отмечает выбывших, последний получает бонус.',
     fields: [
       RoundField(
         kind: RoundFieldKind.text,
         configKey: 'category',
         label: 'Категория / правило',
         defaultValue: 'Назовите слово на последнюю букву предыдущего!',
-      ),
-      RoundField(
-        kind: RoundFieldKind.timer,
-        timersKey: 'turn',
-        label: 'Время на ход, сек',
-        defaultValue: 10,
       ),
       RoundField(
         kind: RoundFieldKind.score,
@@ -272,7 +206,15 @@ const knownRoundModules = <RoundModuleInfo>[
   RoundModuleInfo(
     id: 'ping_pong',
     title: 'Пинг-понг (тест)',
-    description: 'Тестовый раунд: кнопка «Пинг» на телефоне приносит 10 очков.',
+    description: 'Тестовый раунд: кнопка «Пинг» на телефоне приносит очки.',
+    fields: [
+      RoundField(
+        kind: RoundFieldKind.score,
+        scoringKey: 'per_ping',
+        label: 'Очков за пинг',
+        defaultValue: 10,
+      ),
+    ],
   ),
 ];
 

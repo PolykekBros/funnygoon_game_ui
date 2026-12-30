@@ -7,7 +7,6 @@ import 'widgets/leaderboard_view.dart';
 import 'widgets/player_list_view.dart';
 import 'widgets/text_display_view.dart';
 import 'widgets/text_input_view.dart';
-import 'widgets/timer_view.dart';
 
 /// Called when a player interacts with an input primitive.
 typedef SduiAction = void Function(Map<String, dynamic> payload);
@@ -20,7 +19,6 @@ abstract final class SduiRegistry {
     'text_input',
     'button_grid',
     'betting_control',
-    'timer',
     'player_list',
     'leaderboard',
   };
@@ -29,16 +27,11 @@ abstract final class SduiRegistry {
     Map<String, dynamic> view, {
     Key? key,
     SduiAction? onAction,
-    bool reduceMotion = false,
   }) {
-    return KeyedSubtree(key: key, child: _build(view, onAction, reduceMotion));
+    return KeyedSubtree(key: key, child: _build(view, onAction));
   }
 
-  static Widget _build(
-    Map<String, dynamic> view,
-    SduiAction? onAction,
-    bool reduceMotion,
-  ) {
+  static Widget _build(Map<String, dynamic> view, SduiAction? onAction) {
     final type = view['type'] as String? ?? '';
     switch (type) {
       case 'text_display':
@@ -50,7 +43,7 @@ abstract final class SduiRegistry {
       case 'betting_control':
         return BettingControlView(view: view, onAction: onAction);
       case 'timer':
-        return TimerView(view: view, reduceMotion: reduceMotion);
+        return const SizedBox.shrink(); // Ignore legacy timer views.
       case 'player_list':
         return PlayerListView(view: view);
       case 'leaderboard':
@@ -76,8 +69,11 @@ class UnknownView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.extension_off_outlined,
-                size: 40, color: theme.festive.snowMuted),
+            Icon(
+              Icons.extension_off_outlined,
+              size: 40,
+              color: theme.festive.snowMuted,
+            ),
             const SizedBox(height: 12),
             Text(
               'Неизвестный экран',
@@ -86,9 +82,12 @@ class UnknownView extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              type.isEmpty ? 'Обновите приложение' : 'Тип: $type — обновите приложение',
-              style: theme.textTheme.bodySmall
-                  ?.copyWith(color: theme.festive.snowMuted),
+              type.isEmpty
+                  ? 'Обновите приложение'
+                  : 'Тип: $type — обновите приложение',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.festive.snowMuted,
+              ),
               textAlign: TextAlign.center,
             ),
           ],

@@ -75,16 +75,15 @@ void main() {
     await pumpRealIo(tester);
   }
 
-  Future<void> waitForReceived(
-    WidgetTester tester,
-    bool Function() done,
-  ) => waitForIo(tester, done);
+  Future<void> waitForReceived(WidgetTester tester, bool Function() done) =>
+      waitForIo(tester, done);
 
   group('PlayerJoinPage', () {
     ApiClient joinClient({String preflightStatus = 'lobby'}) => ApiClient(
       baseUrl: 'http://x',
       httpClient: MockClient((request) async {
-        if (request.method == 'GET' && request.url.path == '/api/sessions/ABCD') {
+        if (request.method == 'GET' &&
+            request.url.path == '/api/sessions/ABCD') {
           return jsonResponse({
             'session': sessionJson(status: preflightStatus),
             'players': [playerJson()],
@@ -124,7 +123,9 @@ void main() {
       );
     });
 
-    wsTestWidgets('preflight of unknown room shows friendly error', (tester) async {
+    wsTestWidgets('preflight of unknown room shows friendly error', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.build(),
@@ -140,7 +141,9 @@ void main() {
       );
     });
 
-    wsTestWidgets('join persists identity and opens the controller', (tester) async {
+    wsTestWidgets('join persists identity and opens the controller', (
+      tester,
+    ) async {
       final client = joinClient();
       await pumpConnected(
         tester,
@@ -172,7 +175,7 @@ void main() {
       // replacement transition, hence skipOffstage: false).
       expect(find.byType(PlayerJoinPage, skipOffstage: false), findsNothing);
       expect(find.byType(PlayerRoomPage), findsOneWidget);
-      expect(find.text('🦊 Аня'), findsOneWidget);
+      expect(find.text('Аня'), findsOneWidget);
     });
   });
 
@@ -207,6 +210,10 @@ void main() {
       server.snapshot = runningSnapshot(
         role: 'player',
         view: {'type': 'text_input', 'prompt': 'Ваш смешной ответ'},
+        scores: [
+          scoreJson(score: 50),
+          scoreJson(id: 'p2', name: 'Борис', emoji: '🐻', score: 80),
+        ],
       );
       await pumpConnected(
         tester,
@@ -219,8 +226,23 @@ void main() {
       );
       expect(find.text('Ваш смешной ответ'), findsOneWidget);
       expect(find.text('Раунд 1 из 2'), findsOneWidget);
+      expect(find.text('🦊'), findsOneWidget);
+      expect(find.text('Счёт: 50'), findsOneWidget);
+      expect(find.text('Борис'), findsOneWidget);
+      expect(find.text('80'), findsOneWidget);
+      server.broadcast({
+        'type': 'scores',
+        'scores': [
+          scoreJson(score: 75),
+          scoreJson(id: 'p2', name: 'Борис', emoji: '🐻', score: 80),
+        ],
+      });
+      await pumpRealIo(tester, ms: 100);
+      expect(find.text('Счёт: 75'), findsOneWidget);
+      expect(find.text('Ваш смешной ответ'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField), 'олень в тапках');
+      await tester.ensureVisible(find.text('Отправить'));
       await tester.tap(find.text('Отправить'));
       await waitForReceived(
         tester,
@@ -273,6 +295,10 @@ void main() {
     wsTestWidgets('finished phase shows final message and leaderboard', (
       tester,
     ) async {
+      server.snapshot = lobbySnapshot(
+        role: 'player',
+        scores: [scoreJson(id: 'p2', name: 'Борис', score: 80)],
+      );
       await pumpConnected(
         tester,
         PlayerRoomPage(

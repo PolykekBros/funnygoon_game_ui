@@ -64,11 +64,14 @@ void main() {
     await pumpRealIo(tester);
   }
 
-  wsTestWidgets('code entry preflights and opens the TV screen', (tester) async {
+  wsTestWidgets('code entry preflights and opens the TV screen', (
+    tester,
+  ) async {
     final client = ApiClient(
       baseUrl: 'http://x',
       httpClient: MockClient((request) async {
-        if (request.method == 'GET' && request.url.path == '/api/sessions/ABCD') {
+        if (request.method == 'GET' &&
+            request.url.path == '/api/sessions/ABCD') {
           return jsonResponse({'session': sessionJson(), 'players': []});
         }
         fail('unexpected ${request.method} ${request.url}');
@@ -94,10 +97,7 @@ void main() {
     expect(find.byType(ScreenPage), findsOneWidget);
     expect(server.lastQuery, {'role': 'screen'});
     expect(
-      find.descendant(
-        of: find.byType(ScreenPage),
-        matching: find.text('ABCD'),
-      ),
+      find.descendant(of: find.byType(ScreenPage), matching: find.text('ABCD')),
       findsOneWidget,
     );
   });
@@ -105,7 +105,10 @@ void main() {
   wsTestWidgets('lobby shows join code and player roster', (tester) async {
     server.snapshot = lobbySnapshot(
       role: 'screen',
-      scores: [scoreJson(), scoreJson(id: 'p2', name: 'Борис', emoji: '🐻')],
+      scores: [
+        scoreJson(),
+        scoreJson(id: 'p2', name: 'Борис', emoji: '🐻'),
+      ],
     );
     await pumpConnected(
       tester,
@@ -128,6 +131,7 @@ void main() {
   wsTestWidgets('running round shows banner and screen view', (tester) async {
     server.snapshot = runningSnapshot(
       role: 'screen',
+      title: 'Название с сервера',
       view: {'type': 'text_display', 'text': 'Кто съел мандарины?'},
     );
     await pumpConnected(
@@ -139,8 +143,19 @@ void main() {
         clientFactory: screenClient,
       ),
     );
-    expect(find.text('Раунд 1 из 2'), findsOneWidget);
+    expect(find.text('Раунд 1 из 2 — Название с сервера'), findsOneWidget);
+    server.broadcast({
+      'type': 'round',
+      'event': 'started',
+      'module': 'betting',
+      'index': 2,
+      'total': 2,
+      'title': 'Ставки',
+    });
     expect(find.text('Кто съел мандарины?'), findsOneWidget);
+    await pumpRealIo(tester, ms: 100);
+    expect(find.text('Раунд 2 из 2 — Ставки'), findsOneWidget);
+    expect(find.text('Кто съел мандарины?'), findsNothing);
   });
 
   wsTestWidgets('playlist done shows intermediate leaderboard', (tester) async {

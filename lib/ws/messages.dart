@@ -23,7 +23,10 @@ class PlayerActionMessage extends ClientMessage {
   final Map<String, dynamic> payload;
 
   @override
-  Map<String, dynamic> toJson() => {'type': 'player_action', 'payload': payload};
+  Map<String, dynamic> toJson() => {
+    'type': 'player_action',
+    'payload': payload,
+  };
 }
 
 class HostActionMessage extends ClientMessage {
@@ -75,11 +78,10 @@ sealed class ServerMessage {
         return RoundMessage(
           event: json['event'] as String? ?? '',
           module: json['module'] as String?,
+          title: json['title'] as String?,
           index: (json['index'] as num?)?.toInt(),
           total: (json['total'] as num?)?.toInt(),
         );
-      case 'timer':
-        return TimerMessage(seconds: (json['seconds'] as num?)?.toInt() ?? 0);
       case 'sound':
         return SoundMessage(name: json['name'] as String? ?? '');
       case 'error':
@@ -135,18 +137,19 @@ class ScoresMessage extends ServerMessage {
 
 /// Round lifecycle: `started` / `completed` (playlist done) / `finished`.
 class RoundMessage extends ServerMessage {
-  const RoundMessage({required this.event, this.module, this.index, this.total});
+  const RoundMessage({
+    required this.event,
+    this.module,
+    this.title,
+    this.index,
+    this.total,
+  });
 
   final String event;
   final String? module;
+  final String? title;
   final int? index;
   final int? total;
-}
-
-class TimerMessage extends ServerMessage {
-  const TimerMessage({required this.seconds});
-
-  final int seconds;
 }
 
 class SoundMessage extends ServerMessage {

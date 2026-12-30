@@ -65,13 +65,20 @@ void main() {
     );
     await tester.pumpAndSettle();
     // One more nudge: dragUntilVisible stops as soon as any part is visible.
-    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -150));
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -150),
+    );
     await tester.pumpAndSettle();
   }
 
   testWidgets('rejects empty title', (tester) async {
     await tester.pumpWidget(
-      wrap(client: clientWith(MockClient((_) async => throw StateError('no call')))),
+      wrap(
+        client: clientWith(
+          MockClient((_) async => throw StateError('no call')),
+        ),
+      ),
     );
     await tester.ensureVisible(find.text('Создать игру'));
     await tester.pumpAndSettle();
@@ -82,7 +89,11 @@ void main() {
 
   testWidgets('rejects invalid slug in create mode', (tester) async {
     await tester.pumpWidget(
-      wrap(client: clientWith(MockClient((_) async => throw StateError('no call')))),
+      wrap(
+        client: clientWith(
+          MockClient((_) async => throw StateError('no call')),
+        ),
+      ),
     );
     await tester.enterText(find.byType(TextField).at(0), 'Игра');
     await tester.enterText(find.byType(TextField).at(1), 'Плохой Slug');
@@ -100,7 +111,11 @@ void main() {
 
   testWidgets('rejects round without a module', (tester) async {
     await tester.pumpWidget(
-      wrap(client: clientWith(MockClient((_) async => throw StateError('no call')))),
+      wrap(
+        client: clientWith(
+          MockClient((_) async => throw StateError('no call')),
+        ),
+      ),
     );
     await tester.enterText(find.byType(TextField).at(0), 'Игра');
     await tester.enterText(find.byType(TextField).at(1), 'ny-1');
@@ -128,12 +143,19 @@ void main() {
     );
     await tester.pumpWidget(wrap(client: client));
 
-    await tester.enterText(find.byType(TextField).at(0), 'Новогодняя вечеринка');
+    await tester.enterText(
+      find.byType(TextField).at(0),
+      'Новогодняя вечеринка',
+    );
     await tester.enterText(find.byType(TextField).at(1), 'ny-party');
     await addRoundAndPick(tester, 'Ставки');
 
     await tester.enterText(fieldWithLabel('Вопрос для ставок'), 'Кто быстрее?');
-    await tester.enterText(fieldWithLabel('Время на ставку, сек'), '90');
+    expect(fieldWithLabel('Время на ставку, сек'), findsNothing);
+    await tester.enterText(
+      fieldWithLabel('Бонус победителю сверх выигрыша'),
+      '90',
+    );
     // Untouched defaults stay out of the payload.
 
     await tester.ensureVisible(find.text('Создать игру'));
@@ -151,7 +173,62 @@ void main() {
             {'id': 'a', 'label': 'Мандарины'},
             {'id': 'b', 'label': 'Конфеты'},
           ],
-          'timers': {'stake': 90},
+          'scoring': {'winner_bonus': 90},
+        },
+      },
+    ]);
+  });
+
+  testWidgets('guess questions require and save three host answers', (
+    tester,
+  ) async {
+    Map<String, dynamic>? sent;
+    final client = clientWith(
+      MockClient((request) async {
+        sent = jsonDecode(request.body) as Map<String, dynamic>;
+        return jsonResponse(gameJson(), status: 201);
+      }),
+    );
+    await tester.pumpWidget(wrap(client: client));
+    await tester.enterText(find.byType(TextField).at(0), 'Игра');
+    await tester.enterText(find.byType(TextField).at(1), 'ny-guess');
+    await addRoundAndPick(tester, 'Угадай, что ответил(а)');
+    final toggle = find.text('Свои вопросы и варианты ответов');
+    await reveal(tester, toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    await tester.enterText(fieldWithLabel('Вопрос 1'), 'Что удивило?');
+
+    final save = find.text('Создать игру');
+    await reveal(tester, save);
+    await tester.tap(save);
+    await tester.pump();
+    expect(sent, isNull);
+    expect(
+      find.text('Раунд 1, вопрос 1: заполните вопрос и три варианта ответа.'),
+      findsOneWidget,
+    );
+
+    const options = ['Снег', 'Салют', 'Ёлка'];
+    for (var i = 0; i < options.length; i++) {
+      final option = fieldWithLabel('Вариант ${i + 1} к вопросу 1');
+      await reveal(tester, option);
+      await tester.enterText(option, options[i]);
+    }
+    final score = fieldWithLabel('Очков за угаданный ответ');
+    await reveal(tester, score);
+    await tester.enterText(score, '45');
+    await reveal(tester, save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(sent?['rounds'], [
+      {
+        'module': 'guess_the_answer',
+        'config': {
+          'questions': [
+            {'text': 'Что удивило?', 'options': options},
+          ],
+          'scoring': {'per_award': 45},
         },
       },
     ]);
@@ -247,7 +324,7 @@ void main() {
     // Fixed JSON saves.
     await tester.enterText(
       fieldWithLabel('Config (JSON, необязательно)'),
-      '{"timers": {"input": 42}}',
+      '{"scoring": {"points": 42}}',
     );
     await tester.pump();
     await tester.ensureVisible(find.text('Создать игру'));
@@ -258,7 +335,7 @@ void main() {
       {
         'module': 'custom_mod',
         'config': {
-          'timers': {'input': 42},
+          'scoring': {'points': 42},
         },
       },
     ]);
@@ -294,12 +371,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(sent?['rounds'], [
-      {
-        'module': 'funniest_answer',
-        'config': {
-          'timers': {'input': 60},
-        },
-      },
+      {'module': 'funniest_answer', 'config': <String, dynamic>{}},
     ]);
     expect(sent?.containsKey('slug'), isFalse);
   });

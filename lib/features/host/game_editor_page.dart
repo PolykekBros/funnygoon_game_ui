@@ -10,7 +10,7 @@ import 'round_config_form.dart';
 import 'round_modules.dart';
 
 /// Create or edit a game: metadata + rounds playlist.
-/// Rounds are configured with form controls (questions, timers, scoring) —
+/// Rounds are configured with form controls (questions and scoring) —
 /// no JSON typing required for the shipped modules.
 /// Pops `true` when saved so callers can refresh.
 class GameEditorPage extends StatefulWidget {
@@ -41,7 +41,7 @@ class _RoundDraft {
   /// Host chose "enter module id manually" in the picker.
   bool customEntry;
 
-  /// Raw JSON fallback validity (unknown modules only).
+  /// Raw JSON fallback validity.
   bool configValid = true;
 }
 
@@ -85,12 +85,32 @@ class _GameEditorPageState extends State<GameEditorPage> {
         return null;
       }
       if (!draft.configValid) {
-        setState(
-          () => _error = 'Раунд ${i + 1}: некорректный JSON в config.',
-        );
+        setState(() => _error = 'Раунд ${i + 1}: некорректный JSON в config.');
         return null;
       }
-      rounds.add(RoundSpec(module: draft.module.trim(), config: draft.config));
+      final config = Map<String, dynamic>.of(draft.config);
+      if (roundModuleById(draft.module) != null) config.remove('timers');
+      if (draft.module == 'guess_the_answer' && config['questions'] is List) {
+        final questions = config['questions'] as List;
+        for (var j = 0; j < questions.length; j++) {
+          final question = questions[j];
+          final text = question is Map ? question['text'] : null;
+          final options = question is Map ? question['options'] : null;
+          if (text is! String ||
+              text.trim().isEmpty ||
+              options is! List ||
+              options.length != 3 ||
+              !options.every((o) => o is String && o.trim().isNotEmpty)) {
+            setState(
+              () => _error =
+                  'Раунд ${i + 1}, вопрос ${j + 1}: '
+                  'заполните вопрос и три варианта ответа.',
+            );
+            return null;
+          }
+        }
+      }
+      rounds.add(RoundSpec(module: draft.module.trim(), config: config));
     }
     return rounds;
   }
@@ -272,8 +292,7 @@ class _GameEditorPageState extends State<GameEditorPage> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                for (var i = 0; i < _rounds.length; i++)
-                  _roundCard(theme, i),
+                for (var i = 0; i < _rounds.length; i++) _roundCard(theme, i),
                 OutlinedButton.icon(
                   onPressed: _busy ? null : _addRound,
                   icon: const Icon(Icons.add),
@@ -416,10 +435,7 @@ class _CustomModuleFieldState extends State<_CustomModuleField> {
     return TextField(
       controller: _controller,
       enabled: widget.enabled,
-      decoration: const InputDecoration(
-        labelText: 'Id модуля',
-        isDense: true,
-      ),
+      decoration: const InputDecoration(labelText: 'Id модуля', isDense: true),
       onChanged: widget.onChanged,
     );
   }

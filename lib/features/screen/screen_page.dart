@@ -9,6 +9,7 @@ import '../../theme/decorations.dart';
 import '../../theme/palette.dart';
 import '../../ws/messages.dart';
 import '../../ws/ws_client.dart';
+import '../host/round_modules.dart';
 import '../room/join_qr.dart';
 import '../room/room_shell.dart';
 
@@ -44,7 +45,10 @@ class _ScreenPageState extends State<ScreenPage> {
         role: WsRole.screen,
       );
   late final RoomStore _room = RoomStore(_client);
-  late final SoundPlayer _sounds = SoundPlayer(room: _room, settings: widget.store);
+  late final SoundPlayer _sounds = SoundPlayer(
+    room: _room,
+    settings: widget.store,
+  );
   RoomErrorListener? _errors;
 
   @override
@@ -123,21 +127,20 @@ class _ScreenPageState extends State<ScreenPage> {
   Widget _body(ThemeData theme) {
     final view = _room.view;
     if (view != null && _room.phase == RoomPhase.running) {
-      return SduiRegistry.build(
-        view,
-        key: ValueKey(_room.viewSeq),
-        reduceMotion: widget.store.reduceMotion,
-      );
+      return SduiRegistry.build(view, key: ValueKey(_room.viewSeq));
     }
     if (_room.phase == RoomPhase.finished ||
         (_room.phase == RoomPhase.running && _room.playlistDone)) {
       return Column(
         children: [
           Text(
-            _room.phase == RoomPhase.finished ? '🎉 Итоги игры 🎉' : '🏆 Промежуточные итоги',
+            _room.phase == RoomPhase.finished
+                ? '🎉 Итоги игры 🎉'
+                : '🏆 Промежуточные итоги',
             textAlign: TextAlign.center,
-            style: theme.textTheme.headlineMedium
-                ?.copyWith(color: theme.festive.gold),
+            style: theme.textTheme.headlineMedium?.copyWith(
+              color: theme.festive.gold,
+            ),
           ),
           const SizedBox(height: 24),
           SduiRegistry.build({
@@ -147,6 +150,9 @@ class _ScreenPageState extends State<ScreenPage> {
         ],
       );
     }
+    if (_room.phase == RoomPhase.running) {
+      return const SizedBox.shrink();
+    }
     // Lobby.
     return Column(
       children: [
@@ -154,8 +160,9 @@ class _ScreenPageState extends State<ScreenPage> {
         const SizedBox(height: 16),
         Text(
           'Заходите с телефона и вводите код:',
-          style: theme.textTheme.titleLarge
-              ?.copyWith(color: theme.festive.snowMuted),
+          style: theme.textTheme.titleLarge?.copyWith(
+            color: theme.festive.snowMuted,
+          ),
         ),
         const SizedBox(height: 8),
         SelectableText(
@@ -176,15 +183,17 @@ class _ScreenPageState extends State<ScreenPage> {
         const SizedBox(height: 8),
         Text(
           'Или наведите камеру телефона на QR-код',
-          style: theme.textTheme.titleMedium
-              ?.copyWith(color: theme.festive.snowMuted),
+          style: theme.textTheme.titleMedium?.copyWith(
+            color: theme.festive.snowMuted,
+          ),
         ),
         const SizedBox(height: 24),
         if (_room.scores.isEmpty)
           Text(
             'Ждём первых гостей…',
-            style: theme.textTheme.titleLarge
-                ?.copyWith(color: theme.festive.snowMuted),
+            style: theme.textTheme.titleLarge?.copyWith(
+              color: theme.festive.snowMuted,
+            ),
           )
         else
           SduiRegistry.build({
@@ -219,8 +228,12 @@ class _RoundBanner extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Text(
-        'Раунд ${room.roundIndex ?? '?'} из ${room.totalRounds ?? '?'}',
-        style: theme.textTheme.titleLarge?.copyWith(color: theme.festive.iceBlue),
+        'Раунд ${room.roundIndex ?? '?'} из ${room.totalRounds ?? '?'}'
+        ' — ${room.roundTitle ?? roundModuleTitle(room.roundModule!)}',
+        textAlign: TextAlign.center,
+        style: theme.textTheme.titleLarge?.copyWith(
+          color: theme.festive.iceBlue,
+        ),
       ),
     );
   }

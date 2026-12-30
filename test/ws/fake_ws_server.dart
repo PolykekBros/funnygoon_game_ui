@@ -91,6 +91,7 @@ Map<String, dynamic> lobbySnapshot({
 Map<String, dynamic> runningSnapshot({
   String role = 'host',
   String module = 'funniest_answer',
+  String? title,
   int index = 1,
   int total = 2,
   List<Map<String, dynamic>> scores = const [],
@@ -103,6 +104,7 @@ Map<String, dynamic> runningSnapshot({
     'round_index': index,
     'total_rounds': total,
     'module': module,
+    'title': title,
     'scores': scores,
     'view': view,
   },

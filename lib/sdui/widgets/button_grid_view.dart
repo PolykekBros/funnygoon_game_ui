@@ -17,6 +17,7 @@ class _ButtonGridViewState extends State<ButtonGridView> {
 
   @override
   Widget build(BuildContext context) {
+    final title = widget.view['title'] as String?;
     final buttons = ((widget.view['buttons'] as List?) ?? const [])
         .whereType<Map<String, dynamic>>()
         .toList();
@@ -27,6 +28,14 @@ class _ButtonGridViewState extends State<ButtonGridView> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (title != null && title.isNotEmpty) ...[
+              Text(
+                title,
+                style: Theme.of(context).textTheme.titleMedium,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+            ],
             for (final button in buttons) ...[
               _ChoiceButton(
                 label: button['label'] as String? ?? '',

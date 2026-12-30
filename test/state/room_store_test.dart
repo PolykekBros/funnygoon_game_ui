@@ -63,7 +63,9 @@ void main() {
     );
     final store = RoomStore(client);
     addTearDown(store.dispose);
-    final snapshotArrived = client.messages.firstWhere((m) => m is StateMessage);
+    final snapshotArrived = client.messages.firstWhere(
+      (m) => m is StateMessage,
+    );
     store.connect();
     await snapshotArrived.timeout(const Duration(seconds: 5));
     // Let the store's own subscription process the same event.
@@ -89,8 +91,7 @@ void main() {
     expect(store.connection, WsConnectionStatus.connected);
   });
 
-  test('running snapshot restores cached view (reconnect mid-round)',
-      () async {
+  test('running snapshot restores cached view (reconnect mid-round)', () async {
     snapshot = {
       'type': 'state',
       'role': 'player',
@@ -130,6 +131,7 @@ void main() {
       'type': 'round',
       'event': 'started',
       'module': 'betting',
+      'title': 'Ставки',
       'index': 1,
       'total': 2,
     });
@@ -137,15 +139,13 @@ void main() {
     expect(store.phase, RoomPhase.running);
     expect(store.roundModule, 'betting');
 
-    broadcast({'type': 'timer', 'seconds': 30});
-    await Future<void>.delayed(const Duration(milliseconds: 200));
-    expect(store.timerSeconds, 30);
+    expect(store.roundTitle, 'Ставки');
 
     broadcast({'type': 'round', 'event': 'completed'});
     await Future<void>.delayed(const Duration(milliseconds: 200));
     expect(store.phase, RoomPhase.running);
     expect(store.roundModule, isNull);
-    expect(store.timerSeconds, isNull);
+    expect(store.roundTitle, isNull);
 
     broadcast({'type': 'round', 'event': 'finished'});
     await Future<void>.delayed(const Duration(milliseconds: 200));
@@ -190,8 +190,15 @@ void main() {
     store.sendHostAction('reveal');
     await Future<void>.delayed(const Duration(milliseconds: 200));
     expect(received, [
-      {'type': 'player_action', 'payload': {'choice': 'truth'}},
-      {'type': 'host_action', 'action': 'reveal', 'payload': <String, Object>{}},
+      {
+        'type': 'player_action',
+        'payload': {'choice': 'truth'},
+      },
+      {
+        'type': 'host_action',
+        'action': 'reveal',
+        'payload': <String, Object>{},
+      },
     ]);
   });
 }

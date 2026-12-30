@@ -6,7 +6,7 @@ import '../../theme/palette.dart';
 import 'round_modules.dart';
 
 /// Form-based editor for one round's `config`. Known modules get typed
-/// controls (question fields, question list, timers, scoring, toggles);
+/// controls (question fields, question list, scoring, toggles);
 /// unknown modules fall back to a raw JSON editor. The client only builds
 /// the config object — all game logic stays in the server's Lua rounds.
 class RoundConfigForm extends StatefulWidget {
@@ -40,6 +40,8 @@ class _RoundConfigFormState extends State<RoundConfigForm> {
   final Map<String, TextEditingController> _controllers = {};
   final Map<String, bool> _toggles = {};
   List<TextEditingController> _questions = [];
+  final _questionOptions = <List<TextEditingController>>[];
+  bool get _hasAnswerOptions => widget.module == 'guess_the_answer';
   bool _customQuestions = false;
   TextEditingController? _optionA;
   TextEditingController? _optionB;
@@ -82,7 +84,6 @@ class _RoundConfigFormState extends State<RoundConfigForm> {
           _controllers[field.configKey!] = TextEditingController(
             text: config[field.configKey] as String? ?? '',
           );
-        case RoundFieldKind.timer:
         case RoundFieldKind.score:
         case RoundFieldKind.number:
           final value = _readNumber(config, field);
@@ -100,21 +101,24 @@ class _RoundConfigFormState extends State<RoundConfigForm> {
     }
     final existing = ((config['questions'] as List?) ?? const [])
         .whereType<Map<String, dynamic>>()
-        .map((q) => q['text'] as String? ?? '')
-        .where((t) => t.isNotEmpty)
         .toList();
     _customQuestions = existing.isNotEmpty;
-    _questions = [
-      for (final t in existing.isEmpty ? info.defaultQuestions : existing)
-        TextEditingController(text: t),
-    ];
+    if (existing.isNotEmpty) {
+      for (final q in existing) {
+        _appendQuestion(q);
+      }
+    } else {
+      for (final text in info.defaultQuestions) {
+        _appendQuestion({'text': text});
+      }
+      if (_hasAnswerOptions) _appendQuestion();
+    }
     final options = ((config['options'] as List?) ?? const [])
         .whereType<Map<String, dynamic>>()
         .toList();
-    String optionLabel(int i, String fallback) =>
-        i < options.length
-            ? options[i]['label'] as String? ?? fallback
-            : fallback;
+    String optionLabel(int i, String fallback) => i < options.length
+        ? options[i]['label'] as String? ?? fallback
+        : fallback;
     _optionA = TextEditingController(text: optionLabel(0, 'Мандарины'));
     _optionB = TextEditingController(text: optionLabel(1, 'Конфеты'));
   }
@@ -139,9 +143,18 @@ class _RoundConfigFormState extends State<RoundConfigForm> {
       c.dispose();
     }
     _questions = [];
+    for (final options in _questionOptions) {
+      for (final controller in options) {
+        controller.dispose();
+      }
+    }
+    _questionOptions.clear();
     _optionA?.dispose();
+    _optionA = null;
     _optionB?.dispose();
+    _optionB = null;
     _rawJson?.dispose();
+    _rawJson = null;
   }
 
   @override
@@ -151,15 +164,12 @@ class _RoundConfigFormState extends State<RoundConfigForm> {
   }
 
   static String _numberKey(RoundField field) => switch (field.kind) {
-    RoundFieldKind.timer => 'timers.${field.timersKey}',
     RoundFieldKind.score => 'scoring.${field.scoringKey}',
     _ => field.configKey!,
   };
 
   static int? _readNumber(Map<String, dynamic> config, RoundField field) {
     final raw = switch (field.kind) {
-      RoundFieldKind.timer =>
-        (config['timers'] as Map<String, dynamic>?)?[field.timersKey],
       RoundFieldKind.score =>
         (config['scoring'] as Map<String, dynamic>?)?[field.scoringKey],
       _ => config[field.configKey],
@@ -173,7 +183,6 @@ class _RoundConfigFormState extends State<RoundConfigForm> {
     final info = _info;
     if (info == null) return _lastValidRaw;
     final config = <String, dynamic>{};
-    final timers = <String, dynamic>{};
     final scoring = <String, dynamic>{};
     for (final field in info.fields) {
       switch (field.kind) {
@@ -183,7 +192,6 @@ class _RoundConfigFormState extends State<RoundConfigForm> {
           if (text.isNotEmpty && text != field.defaultValue) {
             config[field.configKey!] = text;
           }
-        case RoundFieldKind.timer:
         case RoundFieldKind.score:
         case RoundFieldKind.number:
           final text = _controllers[_numberKey(field)]!.text.trim();
@@ -191,8 +199,6 @@ class _RoundConfigFormState extends State<RoundConfigForm> {
           final value = int.tryParse(text);
           if (value == null || value == field.defaultValue) break;
           switch (field.kind) {
-            case RoundFieldKind.timer:
-              timers[field.timersKey!] = value;
             case RoundFieldKind.score:
               scoring[field.scoringKey!] = value;
             default:
@@ -203,15 +209,18 @@ class _RoundConfigFormState extends State<RoundConfigForm> {
           if (value != field.defaultValue) config[field.configKey!] = value;
         case RoundFieldKind.questions:
           if (_customQuestions) {
-            final texts = [
-              for (final c in _questions)
-                if (c.text.trim().isNotEmpty) c.text.trim(),
+            final questions = [
+              for (var i = 0; i < _questions.length; i++)
+                if (_hasAnswerOptions || _questions[i].text.trim().isNotEmpty)
+                  {
+                    'text': _questions[i].text.trim(),
+                    if (_hasAnswerOptions)
+                      'options': [
+                        for (final c in _questionOptions[i]) c.text.trim(),
+                      ],
+                  },
             ];
-            if (texts.isNotEmpty) {
-              config['questions'] = [
-                for (final t in texts) {'text': t},
-              ];
-            }
+            if (questions.isNotEmpty) config['questions'] = questions;
           }
         case RoundFieldKind.bettingOptions:
           final a = _optionA!.text.trim();
@@ -224,7 +233,6 @@ class _RoundConfigFormState extends State<RoundConfigForm> {
           }
       }
     }
-    if (timers.isNotEmpty) config['timers'] = timers;
     if (scoring.isNotEmpty) config['scoring'] = scoring;
     return config;
   }
@@ -235,12 +243,31 @@ class _RoundConfigFormState extends State<RoundConfigForm> {
   }
 
   void _addQuestion() {
-    setState(() => _questions.add(TextEditingController()));
+    _appendQuestion();
     _changed();
   }
 
+  void _appendQuestion([Map<String, dynamic> question = const {}]) {
+    _questions.add(TextEditingController(text: question['text'] as String?));
+    if (!_hasAnswerOptions) return;
+    final options = question['options'];
+    _questionOptions.add([
+      for (var i = 0; i < 3; i++)
+        TextEditingController(
+          text: options is List && i < options.length && options[i] is String
+              ? options[i] as String
+              : '',
+        ),
+    ]);
+  }
+
   void _removeQuestion(int index) {
-    setState(() => _questions.removeAt(index).dispose());
+    _questions.removeAt(index).dispose();
+    if (_hasAnswerOptions) {
+      for (final controller in _questionOptions.removeAt(index)) {
+        controller.dispose();
+      }
+    }
     _changed();
   }
 
@@ -285,7 +312,6 @@ class _RoundConfigFormState extends State<RoundConfigForm> {
           ),
           onChanged: (_) => _changed(),
         );
-      case RoundFieldKind.timer:
       case RoundFieldKind.score:
       case RoundFieldKind.number:
         return TextField(
@@ -371,28 +397,47 @@ class _RoundConfigFormState extends State<RoundConfigForm> {
           for (var i = 0; i < _questions.length; i++)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
+              key: ObjectKey(_questions[i]),
+              child: Column(
                 children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _questions[i],
-                      enabled: widget.enabled,
-                      maxLines: null,
-                      minLines: 1,
-                      decoration: InputDecoration(
-                        labelText: 'Вопрос ${i + 1}',
-                        isDense: true,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _questions[i],
+                          enabled: widget.enabled,
+                          maxLines: null,
+                          minLines: 1,
+                          decoration: InputDecoration(
+                            labelText: 'Вопрос ${i + 1}',
+                            isDense: true,
+                          ),
+                          onChanged: (_) => _changed(),
+                        ),
                       ),
-                      onChanged: (_) => _changed(),
-                    ),
+                      IconButton(
+                        tooltip: 'Убрать вопрос',
+                        onPressed: widget.enabled && _questions.length > 1
+                            ? () => _removeQuestion(i)
+                            : null,
+                        icon: const Icon(Icons.close, size: 18),
+                      ),
+                    ],
                   ),
-                  IconButton(
-                    tooltip: 'Убрать вопрос',
-                    onPressed: widget.enabled && _questions.length > 1
-                        ? () => _removeQuestion(i)
-                        : null,
-                    icon: const Icon(Icons.close, size: 18),
-                  ),
+                  if (_hasAnswerOptions)
+                    for (var j = 0; j < 3; j++)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: TextField(
+                          controller: _questionOptions[i][j],
+                          enabled: widget.enabled,
+                          decoration: InputDecoration(
+                            labelText: 'Вариант ${j + 1} к вопросу ${i + 1}',
+                            isDense: true,
+                          ),
+                          onChanged: (_) => _changed(),
+                        ),
+                      ),
                 ],
               ),
             ),
@@ -418,7 +463,7 @@ class _RoundConfigFormState extends State<RoundConfigForm> {
       style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
       decoration: InputDecoration(
         labelText: 'Config (JSON, необязательно)',
-        hintText: '{"timers": {"input": 60}}',
+        hintText: '{"scoring": {"points": 100}}',
         isDense: true,
         errorText: _rawInvalid ? 'Некорректный JSON' : null,
       ),

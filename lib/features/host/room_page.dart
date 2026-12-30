@@ -322,7 +322,6 @@ class _RoomPageState extends State<RoomPage> {
                                   const SizedBox(height: 16),
                                   _HostRemotePanel(
                                     room: room,
-                                    reduceMotion: widget.store.reduceMotion,
                                     onAction: _onHostViewAction,
                                   ),
                                 ],
@@ -418,14 +417,9 @@ class _RoomPageState extends State<RoomPage> {
 
 /// Live round control: renders the host SDUI view and forwards actions.
 class _HostRemotePanel extends StatelessWidget {
-  const _HostRemotePanel({
-    required this.room,
-    required this.reduceMotion,
-    required this.onAction,
-  });
+  const _HostRemotePanel({required this.room, required this.onAction});
 
   final RoomStore room;
-  final bool reduceMotion;
   final SduiAction onAction;
 
   @override
@@ -441,8 +435,9 @@ class _HostRemotePanel extends StatelessWidget {
             child: Text(
               'Раунд ${room.roundIndex ?? '?'} из ${room.totalRounds ?? '?'}',
               textAlign: TextAlign.center,
-              style: theme.textTheme.labelLarge
-                  ?.copyWith(color: theme.festive.iceBlue),
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: theme.festive.iceBlue,
+              ),
             ),
           ),
         if (view != null)
@@ -450,7 +445,6 @@ class _HostRemotePanel extends StatelessWidget {
             view,
             key: ValueKey(room.viewSeq),
             onAction: onAction,
-            reduceMotion: reduceMotion,
           )
         else
           Text(
@@ -458,8 +452,22 @@ class _HostRemotePanel extends StatelessWidget {
                 ? 'Раунды закончились.'
                 : 'Ждём экран раунда от сервера…',
             textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium
-                ?.copyWith(color: theme.festive.snowMuted),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.festive.snowMuted,
+            ),
+          ),
+        if ((room.playlistDone && (room.totalRounds ?? 0) > 0) ||
+            (!room.playlistDone && (room.roundIndex ?? 0) > 1))
+          OutlinedButton.icon(
+            onPressed: room.connection != WsConnectionStatus.connected
+                ? null
+                : () => room.sendHostAction('prev_round'),
+            icon: const Icon(Icons.arrow_back),
+            label: Text(
+              room.playlistDone
+                  ? 'Повторить последний раунд'
+                  : 'Предыдущий раунд',
+            ),
           ),
       ],
     );

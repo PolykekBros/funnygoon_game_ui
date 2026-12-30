@@ -17,13 +17,13 @@ Centralized in `lib/theme/` (`AppPalette`), exposed via a dark `ColorScheme`
 | `santaRed`       | `#E53935` | Primary: main buttons, active states, Santa clothes         |
 | `santaRedDeep`   | `#B71C1C` | Pressed/gradient end, destructive actions                   |
 | `firGreen`       | `#2E7D32` | Secondary: success, «правда», confirm, Christmas tree       |
-| `firGreenBright` | `#66BB6A` | Highlights on green, timer «safe» zone                      |
+| `firGreenBright` | `#66BB6A` | Highlights on green, scores                                 |
 | `gold`           | `#FFC94D` | Tertiary: scores, stars, winner podium, tinsel              |
 | `snow`           | `#F4F7FB` | Primary text on dark                                        |
 | `snowMuted`      | `#AAB4C8` | Secondary text, hints                                       |
 | `iceBlue`        | `#7EC8E3` | Info accents, snowflakes, links                             |
 | `garlandPink`    | `#FF6FA5` | Decorative garland bulb (decoration only)                   |
-| `danger`         | `#FF5252` | Errors, kick, «ложь», timer critical                        |
+| `danger`         | `#FF5252` | Errors, kick, «ложь»                                         |
 
 Semantic mapping (Material 3, dark):
 `primary = santaRed`, `secondary = firGreen`, `tertiary = gold`,
@@ -47,8 +47,6 @@ firGreen chrome — so the three devices are instantly distinguishable.
 - **Garland**: a string of glowing bulbs along the top of the screen shell;
   bulbs softly pulse between red/gold/green/iceBlue. Static on low-end.
 - **Winner moment**: gold confetti burst + podium on `round.finished`.
-- **Timer**: circular ring, green → gold → red as seconds run out; pulse on
-  last 5 s synced with `tick` sound.
 - Buttons: subtle glow shadow in primary color; pressed = deeper red.
 - All motion respects «Уменьшить анимации» setting (and OS reduce-motion).
 

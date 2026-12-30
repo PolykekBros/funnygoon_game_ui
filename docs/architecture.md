@@ -14,7 +14,7 @@ flowchart LR
         ROUTER["Role routing\nscreen / host / player"]
         REST["REST client\nhosts · games · sessions"]
         WS["WS client\nreconnect + heartbeat"]
-        STORE["Room state\nscores · round · timer · current view"]
+        STORE["Room state\nscores · round · current view"]
         SDUI["SDUI registry\n7 view widgets"]
         AUDIO["Sound player\ntick · fail · win · …"]
         THEME["New Year theme"]
@@ -26,7 +26,7 @@ flowchart LR
     ROUTER --> WS
     REST -- "Bearer host token /\nreconnect token" --> API
     WS -- "player_action / host_action / ping" --> API
-    API -- "state · render · scores · round · timer · sound · error · pong" --> WS
+    API -- "state · render · scores · round · sound · error · pong" --> WS
     WS --> STORE
     STORE --> SDUI
     WS --> AUDIO
@@ -64,12 +64,12 @@ lib/
     messages.dart    # sealed ServerMessage / ClientMessage (de)serialization
   state/
     session_store.dart # host token, current session, player identity (persisted)
-    room_store.dart    # live room: view per target, scores, round info, timer
+    room_store.dart    # live room: view per target, scores, round info
   sdui/
     view.dart        # SduiView parsing (type + fields, tolerant of unknowns)
     registry.dart    # type -> widget builder, fallback card
     widgets/         # text_display, text_input, button_grid, betting_control,
-                     # timer, player_list, leaderboard
+                     # player_list, leaderboard
   features/
     landing/         # role picker
     host/            # auth, games list/editor, lobby control, history, remote
@@ -87,8 +87,8 @@ lib/
   (`player_id`, reconnect token, room code, name, emoji), settings (sound,
   API URL override). Backed by `shared_preferences`.
 - **RoomStore** (live, per connection): latest `render` view for my role,
-  `scores` list, current `round` info (module, index/total, event), countdown
-  derived from the last `timer` message, connection status. Rebuilt from the
+  `scores` list, current `round` info (module, title, index/total, event),
+  connection status. Rebuilt from the
   `state` snapshot on (re)connect.
 
 ### WebSocket lifecycle
@@ -101,11 +101,11 @@ lib/
 5. Outgoing actions are throttled client-side below the server limit
    (10 msg/s sustained) — debounce text submits, disable buttons while pending.
 
-### Timers
+### Round pacing
 
-The server is authoritative (`timer` message = seconds remaining, round ends
-server-side). The client renders a local cosmetic countdown from the last
-`timer` value; it never ends rounds or submits on timeout by itself.
+There are no gameplay countdowns. The host advances phases via buttons.
+The host's `prev_round` action restarts the preceding round (or the last round
+after playlist completion) and restores its starting scores.
 
 ### Error handling
 

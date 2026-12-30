@@ -10,8 +10,7 @@ enum RoomPhase { lobby, running, finished }
 
 /// Live room state for one connected role, rebuilt purely from WS messages.
 ///
-/// The client holds no game logic: views arrive ready-to-render and countdown
-/// values are cosmetic — the server owns all timing and scoring.
+/// The client holds no game logic: views arrive ready to render.
 class RoomStore extends ChangeNotifier {
   RoomStore(this._client) {
     _messageSub = _client.messages.listen(_onMessage);
@@ -28,9 +27,9 @@ class RoomStore extends ChangeNotifier {
   Map<String, dynamic>? _view;
   List<ScoreEntry> _scores = const [];
   String? _roundModule;
+  String? _roundTitle;
   int? _roundIndex;
   int? _totalRounds;
-  int? _timerSeconds;
   String? _lastError;
   bool _kicked = false;
   bool _roomClosed = false;
@@ -50,9 +49,9 @@ class RoomStore extends ChangeNotifier {
 
   List<ScoreEntry> get scores => _scores;
   String? get roundModule => _roundModule;
+  String? get roundTitle => _roundTitle;
   int? get roundIndex => _roundIndex;
   int? get totalRounds => _totalRounds;
-  int? get timerSeconds => _timerSeconds;
   String? get lastError => _lastError;
   bool get kicked => _kicked;
 
@@ -71,8 +70,10 @@ class RoomStore extends ChangeNotifier {
   void sendPlayerAction(Map<String, dynamic> payload) =>
       _client.send(PlayerActionMessage(payload));
 
-  void sendHostAction(String action, [Map<String, dynamic> payload = const {}]) =>
-      _client.send(HostActionMessage(action, payload));
+  void sendHostAction(
+    String action, [
+    Map<String, dynamic> payload = const {},
+  ]) => _client.send(HostActionMessage(action, payload));
 
   void clearError() {
     if (_lastError == null) return;
@@ -93,10 +94,8 @@ class RoomStore extends ChangeNotifier {
         _setView(view);
       case ScoresMessage(:final scores):
         _scores = scores;
-      case RoundMessage(:final event, :final module, :final index, :final total):
-        _applyRound(event, module, index, total);
-      case TimerMessage(:final seconds):
-        _timerSeconds = seconds;
+      case RoundMessage():
+        _applyRound(message);
       case SoundMessage(:final name):
         _pendingSound = name;
         _soundSeq++;
@@ -123,33 +122,37 @@ class RoomStore extends ChangeNotifier {
         .map(ScoreEntry.fromJson)
         .toList();
     _roundModule = view['module'] as String?;
+    _roundTitle = view['title'] as String?;
     _roundIndex = (view['round_index'] as num?)?.toInt();
     _totalRounds = (view['total_rounds'] as num?)?.toInt();
-    _timerSeconds = null;
     // Running snapshot without a module = between rounds / playlist done.
     _playlistDone = _phase == RoomPhase.running && _roundModule == null;
     _setView(view['view'] as Map<String, dynamic>?);
   }
 
-  void _applyRound(String event, String? module, int? index, int? total) {
-    switch (event) {
+  void _applyRound(RoundMessage message) {
+    switch (message.event) {
       case 'started':
         _phase = RoomPhase.running;
         _playlistDone = false;
-        _roundModule = module;
-        _roundIndex = index;
-        _totalRounds = total;
-        _timerSeconds = null;
+        _roundModule = message.module;
+        _roundTitle = message.title;
+        _roundIndex = message.index;
+        _totalRounds = message.total;
+        _setView(null);
       case 'completed':
         // Playlist exhausted: leaderboard stays until the host finishes.
         _playlistDone = true;
         _roundModule = null;
-        _timerSeconds = null;
+        _roundTitle = null;
+        _totalRounds = message.total ?? _totalRounds;
+        _setView(null);
       case 'finished':
         _phase = RoomPhase.finished;
         _playlistDone = false;
         _roundModule = null;
-        _timerSeconds = null;
+        _roundTitle = null;
+        _setView(null);
     }
   }
 

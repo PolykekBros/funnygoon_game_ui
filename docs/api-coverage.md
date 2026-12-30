@@ -28,7 +28,7 @@ Legend: 🔒 host bearer token · opt = optional auth · S/H/P = screen/host/pla
 |------------------------|------|-----------------------------------------------------------------|
 | `GET /api/games`       | opt  | Host: game library (public + own); picker when opening a room    |
 | `GET /api/games/{id}`  | opt  | Game details / editor preload; lobby shows playlist              |
-| `POST /api/games`      | 🔒   | Game editor: slug, title, description, is_public, rounds playlist (module picker + per-round form: questions, timers, scoring, toggles) |
+| `POST /api/games`      | 🔒   | Game editor: slug, title, description, is_public, rounds playlist (module picker + per-round form: questions, answer options, scoring, toggles) |
 | `PATCH /api/games/{id}`| 🔒   | Edit own game (subset of fields)                                 |
 | `DELETE /api/games/{id}`| 🔒  | Delete own game (confirm dialog)                                 |
 
@@ -73,11 +73,10 @@ Status flow: `lobby → running → finished | aborted`. Join is allowed in
 
 | Message  | Audience        | Client handling                                                  |
 |----------|-----------------|------------------------------------------------------------------|
-| `state`  | reconnecting client | Rebuild RoomStore. Lobby: `{status: "lobby", scores[]}`. Running/finished: `{status, round_index, total_rounds, module, scores[], view}` — `view` is the cached last SDUI view for my role (null between rounds) |
+| `state`  | reconnecting client | Rebuild RoomStore. Lobby: `{status: "lobby", scores[]}`. Running/finished: `{status, round_index, total_rounds, module, title, scores[], view}` — `view` is the cached last SDUI view for my role (null between rounds) |
 | `render` | per `target`    | Replace current SDUI view for my role                             |
 | `scores` | everyone        | Update roster/leaderboard (lobby joins, between rounds, adjustments) |
-| `round`  | everyone        | `started` (module, index, total) → round banner; `completed` → leaderboard + host «Завершить игру»; `finished` → final screen |
-| `timer`  | everyone        | Cosmetic countdown (server authoritative)                        |
+| `round`  | everyone        | `started` (module, title, index, total) → round banner; `completed` → leaderboard + host «Завершить игру»; `finished` → final screen |
 | `sound`  | everyone        | Play bundled asset by name                                       |
 | `error`  | everyone/targeted | Toast; `kicked by host` → exit to landing                       |
 | `pong`   | everyone        | Heartbeat ack                                                    |
@@ -88,9 +87,8 @@ Status flow: `lobby → running → finished | aborted`. Join is allowed in
 |-------------------|----------------------------------------------------------------|-----------------------------------------------------|
 | `text_display`    | `title`, `text`                                                 | Card; no action                                     |
 | `text_input`      | `prompt`, `max_length`                                          | TextField + submit → `player_action {text}`         |
-| `button_grid`     | `buttons: [{id, label}]`                                        | Grid; tap → `player_action {choice: id}` (P) or `host_action id` (H) |
+| `button_grid`     | `title?`, `buttons: [{id, label}]`                              | Grid; tap → `player_action {choice: id}` (P) or `host_action id` (H) |
 | `betting_control` | `min`, `max`, `bank`, `max_number`, `prompt`                    | Stake slider + number picker → `player_action {stake, guess}` |
-| `timer`           | `seconds`                                                       | Countdown ring (also driven by top-level `timer` msg) |
 | `player_list`     | `title?`, `players: [{id, name, emoji, is_active}]`             | Avatar grid, inactive dimmed                        |
 | `leaderboard`     | `scores: [{player_id, name, score}]`                            | Ranked podium list                                  |
 
@@ -101,7 +99,7 @@ Unknown `view.type` → fallback card with title/text if present (never crash).
 | Module             | Player payloads                              | Host actions (button ids)                          |
 |--------------------|----------------------------------------------|----------------------------------------------------|
 | `funniest_answer`  | `{text}`; `{choice: owner_id}`               | `show`, `next`, `vote`, `end_vote`, `finish`        |
-| `guess_the_answer` | `{text}`                                     | `show`, `reveal`, `award:<pid>`, `next`, `finish`   |
+| `guess_the_answer` | `{text}`; `{choice: "opt:<n>"}` (answer owner excluded) | `show`, `reveal`, `award:<pid>`, `next`, `finish`   |
 | `betting`          | `{choice: "a"\|"b"}`; `{stake, guess}`       | `stake`, `side:<id>` → host `text_input` → `resolve {text}`, `finish` (direct `resolve {number, side}` also supported) |
 | `truth_or_lie`     | `{choice: "truth"\|"lie"}`                   | `vote`, `truth`, `lie`, `plus:<pid>`, `minus:<pid>`, `next`, `finish` |
 | `word_blitz`       | — (idle phone)                               | `out:<pid>`, `reset`, `finish`                      |

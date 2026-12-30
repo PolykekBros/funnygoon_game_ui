@@ -44,7 +44,10 @@ class _PlayerRoomPageState extends State<PlayerRoomPage> {
         playerId: widget.identity.playerId,
       );
   late final RoomStore _room = RoomStore(_client);
-  late final SoundPlayer _sounds = SoundPlayer(room: _room, settings: widget.store);
+  late final SoundPlayer _sounds = SoundPlayer(
+    room: _room,
+    settings: widget.store,
+  );
   RoomErrorListener? _errors;
 
   @override
@@ -82,27 +85,19 @@ class _PlayerRoomPageState extends State<PlayerRoomPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final identity = widget.identity;
+    final ownScore = _room.scores
+        .where((entry) => entry.playerId == identity.playerId)
+        .firstOrNull;
+    final otherScores = _room.scores
+        .where((entry) => entry.playerId != identity.playerId)
+        .toList();
     final terminal = _room.kicked
         ? 'Вас выгнали из комнаты.'
         : _room.roomClosed
         ? 'Ведущий закрыл комнату.'
         : null;
     return Scaffold(
-      appBar: AppBar(
-        title: Text('${identity.emoji} ${identity.name}'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Center(
-              child: Text(
-                'Комната ${identity.roomCode}',
-                style: theme.textTheme.labelMedium
-                    ?.copyWith(color: theme.festive.snowMuted),
-              ),
-            ),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: Text('Комната ${identity.roomCode}')),
       body: Stack(
         children: [
           Column(
@@ -114,7 +109,39 @@ class _PlayerRoomPageState extends State<PlayerRoomPage> {
                     padding: const EdgeInsets.all(16),
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 480),
-                      child: _body(theme),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            ownScore?.emoji ?? identity.emoji,
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.displaySmall,
+                          ),
+                          Text(
+                            ownScore?.name ?? identity.name,
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.headlineMedium,
+                          ),
+                          Text(
+                            'Счёт: ${ownScore?.score ?? '—'}',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              color: theme.festive.gold,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          _body(theme),
+                          if (otherScores.isNotEmpty) ...[
+                            const SizedBox(height: 16),
+                            SduiRegistry.build({
+                              'type': 'leaderboard',
+                              'scores': [
+                                for (final s in otherScores) s.toJson(),
+                              ],
+                            }),
+                          ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -142,28 +169,34 @@ class _PlayerRoomPageState extends State<PlayerRoomPage> {
               child: Text(
                 'Раунд ${_room.roundIndex ?? '?'} из ${_room.totalRounds ?? '?'}',
                 textAlign: TextAlign.center,
-                style: theme.textTheme.labelLarge
-                    ?.copyWith(color: theme.festive.snowMuted),
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: theme.festive.snowMuted,
+                ),
               ),
             ),
           SduiRegistry.build(
             view,
             key: ValueKey(_room.viewSeq),
             onAction: _room.sendPlayerAction,
-            reduceMotion: widget.store.reduceMotion,
           ),
         ],
       );
     }
     final (emoji, message) = switch (_room.phase) {
-      RoomPhase.lobby => ('🎄', 'Вы в комнате!\nЖдём, пока ведущий начнёт игру…'),
+      RoomPhase.lobby => (
+        '🎄',
+        'Вы в комнате!\nЖдём, пока ведущий начнёт игру…',
+      ),
       RoomPhase.running => (
         '⛄',
         _room.playlistDone
             ? 'Все раунды сыграны!\nСмотрите итоги на большом экране.'
             : 'Смотрите на большой экран —\nваше задание появится здесь.',
       ),
-      RoomPhase.finished => ('🎉', 'Игра завершена!\nИтоги — на большом экране.'),
+      RoomPhase.finished => (
+        '🎉',
+        'Игра завершена!\nИтоги — на большом экране.',
+      ),
     };
     return Column(
       children: [
@@ -172,16 +205,10 @@ class _PlayerRoomPageState extends State<PlayerRoomPage> {
         Text(
           message,
           textAlign: TextAlign.center,
-          style: theme.textTheme.titleMedium
-              ?.copyWith(color: theme.festive.snowMuted),
+          style: theme.textTheme.titleMedium?.copyWith(
+            color: theme.festive.snowMuted,
+          ),
         ),
-        if (_room.scores.isNotEmpty) ...[
-          const SizedBox(height: 24),
-          SduiRegistry.build({
-            'type': 'leaderboard',
-            'scores': [for (final s in _room.scores) s.toJson()],
-          }),
-        ],
       ],
     );
   }

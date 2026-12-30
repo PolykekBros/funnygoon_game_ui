@@ -138,6 +138,8 @@ void main() {
     });
     await pumpConnected(tester, client);
 
+    await tester.ensureVisible(find.text('Начать игру'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Начать игру'));
     await tester.pump();
     server.broadcast({
@@ -153,6 +155,28 @@ void main() {
     expect(find.text('Завершить игру'), findsOneWidget);
     expect(find.text('Начать игру'), findsNothing);
     expect(find.text('Раунд 1 из 2'), findsOneWidget);
+    expect(find.text('Предыдущий раунд'), findsNothing);
+    server.broadcast({
+      'type': 'round',
+      'event': 'started',
+      'module': 'betting',
+      'index': 2,
+      'total': 2,
+    });
+    await pumpRealIo(tester, ms: 100);
+    final previous = find.text('Предыдущий раунд');
+    await tester.ensureVisible(previous);
+    await tester.pumpAndSettle();
+    await tester.tap(previous);
+    await waitForIo(
+      tester,
+      () => server.received.any((m) => m['action'] == 'prev_round'),
+    );
+    expect(server.received.last, {
+      'type': 'host_action',
+      'action': 'prev_round',
+      'payload': <String, dynamic>{},
+    });
   });
 
   wsTestWidgets('host button ids are forwarded verbatim as host_action', (
@@ -292,11 +316,9 @@ void main() {
 
     server.broadcast({'type': 'round', 'event': 'completed'});
     await pumpRealIo(tester, ms: 100);
-    expect(
-      find.text('Завершить игру и показать итоги'),
-      findsOneWidget,
-    );
+    expect(find.text('Завершить игру и показать итоги'), findsOneWidget);
     expect(find.text('Раунды закончились.'), findsOneWidget);
+    expect(find.text('Повторить последний раунд'), findsOneWidget);
   });
 
   wsTestWidgets('room closed by host shows exit overlay', (tester) async {
