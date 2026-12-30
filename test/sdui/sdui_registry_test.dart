@@ -133,15 +133,16 @@ void main() {
       'bank': 300,
     }, onAction: actions.add);
     expect(find.text('Ваш банк: 300'), findsOneWidget);
-    await tester.tap(find.text('Вариант Б'));
+    await tester.enterText(find.byType(TextField).at(0), '42');
+    await tester.enterText(find.byType(TextField).at(1), '50');
     await tester.pump();
     await tester.ensureVisible(find.text('Поставить'));
     await tester.tap(find.text('Поставить'));
     await tester.pump();
     expect(actions, [
-      {'stake': 50, 'guess': 'b'},
+      {'stake': 50, 'guess': 42},
     ]);
-    expect(find.text('Ставка принята'), findsOneWidget);
+    expect(find.text('Ставка отправлена'), findsOneWidget);
   });
 
   testWidgets('betting_control blocks bet when bank too small', (tester) async {
@@ -153,7 +154,7 @@ void main() {
       'bank': 50,
     }, onAction: actions.add);
     expect(find.text('Недостаточно очков для ставки'), findsOneWidget);
-    await tester.tap(find.text('Вариант А'), warnIfMissed: false);
+    expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNull);
     await tester.pump();
     expect(actions, isEmpty);
   });

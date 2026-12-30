@@ -24,6 +24,7 @@ class _ButtonGridViewState extends State<ButtonGridView> {
   @override
   Widget build(BuildContext context) {
     final title = widget.view['title'] as String?;
+    final text = widget.view['text'];
     final rawButtons = widget.view['buttons'];
     // Legacy servers encode an empty Lua table as an empty JSON object.
     final buttons = switch (rawButtons) {
@@ -46,6 +47,10 @@ class _ButtonGridViewState extends State<ButtonGridView> {
                 style: Theme.of(context).textTheme.titleMedium,
                 textAlign: TextAlign.center,
               ),
+              const SizedBox(height: 16),
+            ],
+            if (text is String && text.isNotEmpty) ...[
+              Text(text),
               const SizedBox(height: 16),
             ],
             if (buttons == null)

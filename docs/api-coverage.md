@@ -33,7 +33,7 @@ Legend: 🔒 host bearer token · opt = optional auth · S/H/P = screen/host/pla
 | `DELETE /api/games/{id}`| 🔒  | Delete own game (confirm dialog)                                 |
 
 Known round modules for the picker: `funniest_answer`, `guess_the_answer`,
-`betting`, `truth_or_lie`, `word_blitz` (+ `ping_pong` test round). Each known
+`betting`, `truth_or_lie`, `word_blitz`, `new_year_challenge` (+ `ping_pong` test round). Each known
 module gets typed form controls (see `lib/features/host/round_modules.dart`),
 including a custom question list built into `config.questions: [{text}]`.
 Untouched defaults are omitted from the payload — the server owns them.
@@ -88,7 +88,7 @@ Status flow: `lobby → running → finished | aborted`. Join is allowed in
 | `text_display`    | `title`, `text`                                                 | Card; no action                                     |
 | `text_input`      | `prompt`, `max_length`                                          | TextField + submit → `player_action {text}`         |
 | `button_grid`     | `title?`, `buttons: [{id, label}]`                              | Grid; tap → `player_action {choice: id}` (P) or `host_action id` (H) |
-| `betting_control` | `min`, `max`, `bank`, `max_number`, `prompt`                    | Stake slider + number picker → `player_action {stake, guess}` |
+| `betting_control` | `min`, `max`, `bank`, `max_number`, `prompt`, `error?`          | Numeric answer and stake inputs → `player_action {stake, guess}` |
 | `player_list`     | `title?`, `players: [{id, name, emoji, is_active}]`             | Avatar grid, inactive dimmed                        |
 | `leaderboard`     | `scores: [{player_id, name, score}]`                            | Ranked podium list                                  |
 
@@ -100,7 +100,8 @@ Unknown `view.type` → fallback card with title/text if present (never crash).
 |--------------------|----------------------------------------------|----------------------------------------------------|
 | `funniest_answer`  | `{text}`; `{choice: owner_id}` (no self-votes) | `show` (all answers at once, anonymously), `vote`, `end_vote`, `finish` |
 | `guess_the_answer` | `{text}`; `{choice: "opt:<n>"}` (answer owner excluded) | `show`, `reveal`, `award:<pid>`, `next`, `finish`   |
-| `betting`          | `{choice: "a"\|"b"}`; `{stake, guess}`       | `stake`, `side:<id>` → host `text_input` → `resolve {text}`, `finish` (direct `resolve {number, side}` also supported) |
+| `betting`          | `{stake, guess}` (integers) | `resolve`, `finish`; host sees each submitted answer and stake |
+| `new_year_challenge` | `{choice: player_id}` | `vote`, `end_vote`, `award` or `skip`, `finish` |
 | `truth_or_lie`     | `{choice: "truth"\|"lie"}`                   | `vote`, `truth`, `lie`, `plus:<pid>`, `minus:<pid>`, `next`, `finish` |
 | `word_blitz`       | — (idle phone)                               | `out:<pid>`, `reset`, `finish`                      |
 

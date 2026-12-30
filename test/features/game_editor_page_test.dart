@@ -151,6 +151,7 @@ void main() {
     await addRoundAndPick(tester, 'Ставки');
 
     await tester.enterText(fieldWithLabel('Вопрос для ставок'), 'Кто быстрее?');
+    await tester.enterText(fieldWithLabel('Правильный числовой ответ'), '42');
     expect(fieldWithLabel('Время на ставку, сек'), findsNothing);
     await tester.enterText(
       fieldWithLabel('Бонус победителю сверх выигрыша'),
@@ -169,10 +170,7 @@ void main() {
         'module': 'betting',
         'config': {
           'question': 'Кто быстрее?',
-          'options': [
-            {'id': 'a', 'label': 'Мандарины'},
-            {'id': 'b', 'label': 'Конфеты'},
-          ],
+          'answer': 42,
           'scoring': {'winner_bonus': 90},
         },
       },

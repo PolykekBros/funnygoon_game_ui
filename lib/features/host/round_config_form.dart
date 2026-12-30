@@ -320,7 +320,7 @@ class _RoundConfigFormState extends State<RoundConfigForm> {
           keyboardType: TextInputType.number,
           decoration: InputDecoration(
             labelText: field.label,
-            hintText: '${field.defaultValue}',
+            hintText: field.defaultValue?.toString(),
             isDense: true,
           ),
           onChanged: (_) => _changed(),

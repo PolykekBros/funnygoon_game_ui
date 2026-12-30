@@ -13,6 +13,8 @@ class TextDisplayView extends StatelessWidget {
     final theme = Theme.of(context);
     final title = view['title'] as String?;
     final text = view['text'] as String? ?? '';
+    final imageUrl = view['image_url'];
+    final uri = imageUrl is String ? Uri.tryParse(imageUrl) : null;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -29,6 +31,18 @@ class TextDisplayView extends StatelessWidget {
               ),
               const SizedBox(height: 12),
             ],
+            if (imageUrl == 'builtin:snowman')
+              const Text('⛄', textAlign: TextAlign.center, style: TextStyle(fontSize: 128))
+            else if (imageUrl != null)
+              if (uri != null && uri.scheme == 'https' && uri.host.isNotEmpty && uri.userInfo.isEmpty)
+                Image.network(
+                  uri.toString(),
+                  height: 300,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => const Text('Не удалось загрузить картинку.'),
+                )
+              else
+                const Text('Для картинки требуется ссылка HTTPS.'),
             Text(
               text,
               style: theme.textTheme.bodyLarge,

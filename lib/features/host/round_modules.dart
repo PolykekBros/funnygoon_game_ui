@@ -133,20 +133,18 @@ const knownRoundModules = <RoundModuleInfo>[
     id: 'betting',
     title: 'Ставки',
     description:
-        'Бинарный вопрос («мандарины или конфеты?»), ставки очками и прогноз числа.',
+        'Числовой ответ и ставка очками. Ближайший ответ выигрывает банк.',
     fields: [
       RoundField(
         kind: RoundFieldKind.question,
         configKey: 'question',
         label: 'Вопрос для ставок',
-        defaultValue: 'Что съедят быстрее: мандарины или конфеты?',
+        hint: 'Укажите вместе с ответом или оставьте пустым для случайного вопроса',
       ),
-      RoundField(kind: RoundFieldKind.bettingOptions, label: 'Варианты ответа'),
       RoundField(
         kind: RoundFieldKind.number,
-        configKey: 'max_number',
-        label: 'Максимальное число прогноза',
-        defaultValue: 20,
+        configKey: 'answer',
+        label: 'Правильный числовой ответ',
       ),
       RoundField(
         kind: RoundFieldKind.number,
@@ -160,6 +158,16 @@ const knownRoundModules = <RoundModuleInfo>[
         label: 'Бонус победителю сверх выигрыша',
         defaultValue: 0,
       ),
+    ],
+  ),
+  RoundModuleInfo(
+    id: 'new_year_challenge',
+    title: 'Новогодний вызов',
+    description: 'Игроки голосуют, кто выполнит задание с картинки.',
+    fields: [
+      RoundField(kind: RoundFieldKind.text, configKey: 'image_url', label: 'Ссылка на картинку', hint: 'HTTPS; пусто — встроенный снеговик'),
+      RoundField(kind: RoundFieldKind.text, configKey: 'caption', label: 'Описание задания'),
+      RoundField(kind: RoundFieldKind.score, scoringKey: 'per_challenge', label: 'Очков за выполнение', defaultValue: 100),
     ],
   ),
   RoundModuleInfo(
