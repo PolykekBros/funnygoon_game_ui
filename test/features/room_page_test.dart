@@ -193,6 +193,7 @@ void main() {
         'type': 'button_grid',
         'buttons': [
           {'id': 'show', 'label': 'Показать вопрос'},
+          {'id': 'next', 'label': 'Следующий рассказчик'},
         ],
       },
     );
@@ -210,6 +211,17 @@ void main() {
       'action': 'show',
       'payload': <String, dynamic>{},
     });
+    // A host action can update only the TV or score without replacing the grid.
+    await tester.tap(find.text('Показать вопрос'));
+    final next = find.text('Следующий рассказчик');
+    await tester.ensureVisible(next);
+    await tester.pumpAndSettle();
+    await tester.tap(next);
+    await waitForIo(
+      tester,
+      () => server.received.any((m) => m['action'] == 'next'),
+    );
+    expect(server.received.where((m) => m['action'] == 'show'), hasLength(2));
   });
 
   wsTestWidgets('host text_input submits resolve with text', (tester) async {

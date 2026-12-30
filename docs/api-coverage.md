@@ -98,7 +98,7 @@ Unknown `view.type` → fallback card with title/text if present (never crash).
 
 | Module             | Player payloads                              | Host actions (button ids)                          |
 |--------------------|----------------------------------------------|----------------------------------------------------|
-| `funniest_answer`  | `{text}`; `{choice: owner_id}`               | `show`, `next`, `vote`, `end_vote`, `finish`        |
+| `funniest_answer`  | `{text}`; `{choice: owner_id}` (no self-votes) | `show` (all answers at once, anonymously), `vote`, `end_vote`, `finish` |
 | `guess_the_answer` | `{text}`; `{choice: "opt:<n>"}` (answer owner excluded) | `show`, `reveal`, `award:<pid>`, `next`, `finish`   |
 | `betting`          | `{choice: "a"\|"b"}`; `{stake, guess}`       | `stake`, `side:<id>` → host `text_input` → `resolve {text}`, `finish` (direct `resolve {number, side}` also supported) |
 | `truth_or_lie`     | `{choice: "truth"\|"lie"}`                   | `vote`, `truth`, `lie`, `plus:<pid>`, `minus:<pid>`, `next`, `finish` |

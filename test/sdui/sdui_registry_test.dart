@@ -112,6 +112,18 @@ void main() {
     expect(actions, hasLength(1));
   });
 
+  testWidgets(
+    'legacy empty button table displays a message instead of throwing',
+    (tester) async {
+      await pumpView(tester, {
+        'type': 'button_grid',
+        'buttons': <String, dynamic>{},
+      });
+      expect(find.text('Нет доступных вариантов ответа.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('betting_control sends stake and guess', (tester) async {
     final actions = <Map<String, dynamic>>[];
     await pumpView(tester, {

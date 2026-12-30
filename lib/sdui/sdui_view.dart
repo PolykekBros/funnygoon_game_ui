@@ -27,11 +27,19 @@ abstract final class SduiRegistry {
     Map<String, dynamic> view, {
     Key? key,
     SduiAction? onAction,
+    bool lockAfterChoice = true,
   }) {
-    return KeyedSubtree(key: key, child: _build(view, onAction));
+    return KeyedSubtree(
+      key: key,
+      child: _build(view, onAction, lockAfterChoice),
+    );
   }
 
-  static Widget _build(Map<String, dynamic> view, SduiAction? onAction) {
+  static Widget _build(
+    Map<String, dynamic> view,
+    SduiAction? onAction,
+    bool lockAfterChoice,
+  ) {
     final type = view['type'] as String? ?? '';
     switch (type) {
       case 'text_display':
@@ -39,7 +47,11 @@ abstract final class SduiRegistry {
       case 'text_input':
         return TextInputView(view: view, onAction: onAction);
       case 'button_grid':
-        return ButtonGridView(view: view, onAction: onAction);
+        return ButtonGridView(
+          view: view,
+          onAction: onAction,
+          lockAfterChoice: lockAfterChoice,
+        );
       case 'betting_control':
         return BettingControlView(view: view, onAction: onAction);
       case 'timer':

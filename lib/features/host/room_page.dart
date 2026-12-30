@@ -228,9 +228,8 @@ class _RoomPageState extends State<RoomPage> {
     final code = _session?.roomCode;
     if (code == null) return;
     Clipboard.setData(ClipboardData(text: code));
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Код комнаты скопирован')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Код комнаты скопирован')));
   }
 
   /// Host `button_grid` ids are protocol actions — forward verbatim.
@@ -444,7 +443,10 @@ class _HostRemotePanel extends StatelessWidget {
           SduiRegistry.build(
             view,
             key: ValueKey(room.viewSeq),
-            onAction: onAction,
+            onAction: room.connection == WsConnectionStatus.connected
+                ? onAction
+                : null,
+            lockAfterChoice: false,
           )
         else
           Text(

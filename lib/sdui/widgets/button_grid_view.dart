@@ -3,10 +3,16 @@ import 'package:material_ui/material_ui.dart';
 /// `button_grid` — {buttons: [{id, label}]}: sends `{choice: id}` on tap.
 /// Used for voting (choice = owner id) and truth/lie picks.
 class ButtonGridView extends StatefulWidget {
-  const ButtonGridView({super.key, required this.view, this.onAction});
+  const ButtonGridView({
+    super.key,
+    required this.view,
+    this.onAction,
+    this.lockAfterChoice = true,
+  });
 
   final Map<String, dynamic> view;
   final void Function(Map<String, dynamic> payload)? onAction;
+  final bool lockAfterChoice;
 
   @override
   State<ButtonGridView> createState() => _ButtonGridViewState();
@@ -18,9 +24,15 @@ class _ButtonGridViewState extends State<ButtonGridView> {
   @override
   Widget build(BuildContext context) {
     final title = widget.view['title'] as String?;
-    final buttons = ((widget.view['buttons'] as List?) ?? const [])
-        .whereType<Map<String, dynamic>>()
-        .toList();
+    final rawButtons = widget.view['buttons'];
+    // Legacy servers encode an empty Lua table as an empty JSON object.
+    final buttons = switch (rawButtons) {
+      List<Object?> entries =>
+        entries.whereType<Map<String, dynamic>>().toList(),
+      Map(isEmpty: true) => const <Map<String, dynamic>>[],
+      null => const <Map<String, dynamic>>[],
+      _ => null,
+    };
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -36,19 +48,26 @@ class _ButtonGridViewState extends State<ButtonGridView> {
               ),
               const SizedBox(height: 16),
             ],
-            for (final button in buttons) ...[
-              _ChoiceButton(
-                label: button['label'] as String? ?? '',
-                selected: _chosen == button['id'],
-                locked: _chosen != null,
-                onTap: () {
-                  if (_chosen != null) return;
-                  setState(() => _chosen = button['id'] as String?);
-                  widget.onAction?.call({'choice': button['id']});
-                },
-              ),
-              const SizedBox(height: 12),
-            ],
+            if (buttons == null)
+              const Text('Не удалось загрузить варианты ответа.')
+            else if (buttons.isEmpty)
+              const Text('Нет доступных вариантов ответа.')
+            else
+              for (final button in buttons) ...[
+                _ChoiceButton(
+                  label: button['label'] as String? ?? '',
+                  selected: _chosen == button['id'],
+                  locked: _chosen != null || widget.onAction == null,
+                  onTap: () {
+                    if (_chosen != null) return;
+                    if (widget.lockAfterChoice) {
+                      setState(() => _chosen = button['id'] as String?);
+                    }
+                    widget.onAction?.call({'choice': button['id']});
+                  },
+                ),
+                const SizedBox(height: 12),
+              ],
           ],
         ),
       ),
