@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/palette.dart';
@@ -89,7 +90,9 @@ class _RoundConfigFormState extends State<RoundConfigForm> {
   void _initKnown(RoundModuleInfo info, Map<String, dynamic> config) {
     if (widget.module == 'new_year_challenge') {
       _controllers['images'] = TextEditingController(
-        text: ((config['images'] as List?) ?? const []).whereType<String>().join('\n'),
+        text: ((config['images'] as List?) ?? const [])
+            .whereType<String>()
+            .join('\n'),
       );
     }
     for (final field in info.fields) {
@@ -209,7 +212,11 @@ class _RoundConfigFormState extends State<RoundConfigForm> {
           }
           if (widget.module == 'new_year_challenge') {
             final imageText = _controllers['images']?.text ?? '';
-            final images = imageText.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+            final images = imageText
+                .split('\n')
+                .map((e) => e.trim())
+                .where((e) => e.isNotEmpty)
+                .toList();
             if (images.isNotEmpty) config['images'] = images;
           }
         case RoundFieldKind.score:
@@ -266,23 +273,50 @@ class _RoundConfigFormState extends State<RoundConfigForm> {
     final token = widget.hostToken;
     final client = widget.apiClient;
     if (token == null || client == null || _uploadingImages) return;
-    final picked = await FilePicker.platform.pickFiles(type: FileType.image, allowMultiple: true, withData: true);
+    final picked = await FilePicker.platform.pickFiles(
+      type: FileType.image,
+      allowMultiple: true,
+      withData: true,
+    );
     if (picked == null || picked.files.isEmpty) return;
     final files = <http.MultipartFile>[];
     for (final file in picked.files) {
       final Uint8List? bytes = file.bytes;
       if (bytes == null || bytes.isEmpty) {
-        setState(() => _uploadError = 'Не удалось прочитать файл ${file.name}.');
+        setState(
+          () => _uploadError = 'Не удалось прочитать файл ${file.name}.',
+        );
         return;
       }
-      files.add(http.MultipartFile.fromBytes('files', bytes, filename: file.name));
+      final extension = file.name.split('.').last.toLowerCase();
+      final mime = switch (extension) {
+        'png' => MediaType('image', 'png'),
+        'jpg' || 'jpeg' => MediaType('image', 'jpeg'),
+        'webp' => MediaType('image', 'webp'),
+        'gif' => MediaType('image', 'gif'),
+        _ => null,
+      };
+      files.add(
+        http.MultipartFile.fromBytes(
+          'files',
+          bytes,
+          filename: file.name,
+          contentType: mime,
+        ),
+      );
     }
-    setState(() { _uploadingImages = true; _uploadError = null; });
+    setState(() {
+      _uploadingImages = true;
+      _uploadError = null;
+    });
     try {
       final urls = await client.uploadImages(token: token, files: files);
       final resolved = urls.map(client.resolveUrl).toList();
       final controller = _controllers['images']!;
-      controller.text = [...controller.text.split('\n').where((e) => e.trim().isNotEmpty), ...resolved].join('\n');
+      controller.text = [
+        ...controller.text.split('\n').where((e) => e.trim().isNotEmpty),
+        ...resolved,
+      ].join('\n');
       _changed();
     } catch (error) {
       setState(() => _uploadError = 'Не удалось загрузить картинки: $error');
@@ -345,23 +379,41 @@ class _RoundConfigFormState extends State<RoundConfigForm> {
   }
 
   Widget _field(ThemeData theme, RoundField field) {
-    if (widget.module == 'new_year_challenge' && field.configKey == 'image_url') {
+    if (widget.module == 'new_year_challenge' &&
+        field.configKey == 'image_url') {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           OutlinedButton.icon(
             onPressed: widget.enabled && !_uploadingImages ? _pickImages : null,
-            icon: _uploadingImages ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator()) : const Icon(Icons.add_photo_alternate_outlined),
-            label: Text(_uploadingImages ? 'Загружаем картинки…' : 'Выбрать несколько картинок'),
+            icon: _uploadingImages
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(),
+                  )
+                : const Icon(Icons.add_photo_alternate_outlined),
+            label: Text(
+              _uploadingImages
+                  ? 'Загружаем картинки…'
+                  : 'Выбрать несколько картинок',
+            ),
           ),
           TextField(
             controller: _controllers['images'],
             enabled: widget.enabled,
             maxLines: 4,
-            decoration: const InputDecoration(labelText: 'Картинки по порядку (URL, по одной на строку)', isDense: true),
+            decoration: const InputDecoration(
+              labelText: 'Картинки по порядку (URL, по одной на строку)',
+              isDense: true,
+            ),
             onChanged: (_) => _changed(),
           ),
-          if (_uploadError != null) Text(_uploadError!, style: TextStyle(color: theme.colorScheme.error)),
+          if (_uploadError != null)
+            Text(
+              _uploadError!,
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
         ],
       );
     }
