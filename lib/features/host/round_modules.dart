@@ -192,6 +192,26 @@ const knownRoundModules = <RoundModuleInfo>[
     ],
   ),
   RoundModuleInfo(
+    id: 'bluff_club',
+    title: 'Блеф-клуб',
+    description: 'Игроки придумывают правдоподобные варианты пропущенного слова и голосуют за правду.',
+    fields: [
+      RoundField(kind: RoundFieldKind.question, configKey: 'statement', label: 'Факт с пропуском', hint: 'Например: В декабре учёные обнаружили ___ на ёлке.'),
+      RoundField(kind: RoundFieldKind.text, configKey: 'answer', label: 'Правильное слово или фраза'),
+      RoundField(kind: RoundFieldKind.score, scoringKey: 'per_truth', label: 'Очков за угаданную правду', defaultValue: 100),
+      RoundField(kind: RoundFieldKind.score, scoringKey: 'per_bluff', label: 'Бонус за каждый успешный блеф', defaultValue: 50),
+    ],
+  ),
+  RoundModuleInfo(
+    id: 'auction',
+    title: 'Аукцион',
+    description: 'Ведущий записывает игрока и ставку, затем вручную отмечает успех за 30 секунд.',
+    fields: [
+      RoundField(kind: RoundFieldKind.question, configKey: 'category', label: 'Категория аукциона', hint: 'Новогодние фильмы, персонажи Naruto, футболисты…'),
+      RoundField(kind: RoundFieldKind.score, scoringKey: 'default_stake', label: 'Ставка по умолчанию', defaultValue: 100),
+    ],
+  ),
+  RoundModuleInfo(
     id: 'word_blitz',
     title: 'Словесный блиц',
     description:

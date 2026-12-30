@@ -224,12 +224,46 @@ class _RoomPageState extends State<RoomPage> {
     );
   }
 
+  Future<void> _adjustScoreByAmount(ScoreEntry player) async {
+    final controller = TextEditingController();
+    final value = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Изменить счёт: ${player.name}'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(signed: true),
+          decoration: const InputDecoration(
+            labelText: 'Изменение баллов',
+            hintText: 'Например, 250 или -100',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(
+              dialogContext,
+            ).pop(int.tryParse(controller.text.trim())),
+            child: const Text('Применить'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (value != null && value != 0) await _adjustScore(player, value);
+  }
+
   void _copyCode() {
     final code = _session?.roomCode;
     if (code == null) return;
     Clipboard.setData(ClipboardData(text: code));
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Код комнаты скопирован')));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Код комнаты скопирован')));
   }
 
   /// Host `button_grid` ids are protocol actions — forward verbatim.
@@ -350,6 +384,8 @@ class _RoomPageState extends State<RoomPage> {
                                       busy: _busy,
                                       onPlus: () => _adjustScore(player, 100),
                                       onMinus: () => _adjustScore(player, -100),
+                                      onCustomScore: () =>
+                                          _adjustScoreByAmount(player),
                                       onKick: () => _kick(player),
                                     ),
                                 if (_actionError != null) ...[
@@ -568,6 +604,7 @@ class _PlayerTile extends StatelessWidget {
     required this.busy,
     required this.onPlus,
     required this.onMinus,
+    required this.onCustomScore,
     required this.onKick,
   });
 
@@ -575,6 +612,7 @@ class _PlayerTile extends StatelessWidget {
   final bool busy;
   final VoidCallback onPlus;
   final VoidCallback onMinus;
+  final VoidCallback onCustomScore;
   final VoidCallback onKick;
 
   @override
@@ -595,6 +633,11 @@ class _PlayerTile extends StatelessWidget {
               style: theme.textTheme.titleMedium?.copyWith(
                 color: theme.festive.gold,
               ),
+            ),
+            IconButton(
+              tooltip: 'Изменить счёт',
+              onPressed: busy ? null : onCustomScore,
+              icon: const Icon(Icons.edit_outlined, size: 20),
             ),
             IconButton(
               tooltip: '−100',
