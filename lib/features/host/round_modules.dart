@@ -163,10 +163,11 @@ const knownRoundModules = <RoundModuleInfo>[
   RoundModuleInfo(
     id: 'new_year_challenge',
     title: 'Новогодний вызов',
-    description: 'Игроки голосуют, кто выполнит задание с картинки.',
+    description: 'Ведущий задаёт число участников для каждой картинки; игроки голосуют, кто выполнит задание.',
     fields: [
       RoundField(kind: RoundFieldKind.text, configKey: 'image_url', label: 'Ссылка на картинку', hint: 'HTTPS; пусто — встроенный снеговик'),
       RoundField(kind: RoundFieldKind.text, configKey: 'caption', label: 'Описание задания'),
+      RoundField(kind: RoundFieldKind.number, configKey: 'participants_per_image', label: 'Участников на каждой картинке', defaultValue: 1),
       RoundField(kind: RoundFieldKind.score, scoringKey: 'per_challenge', label: 'Очков за выполнение', defaultValue: 100),
     ],
   ),

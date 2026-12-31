@@ -87,6 +87,16 @@ void main() {
     expect(find.text('Введите название игры.'), findsOneWidget);
   });
 
+  testWidgets('new year round exposes participant count setting', (tester) async {
+    await tester.pumpWidget(
+      wrap(
+        client: clientWith(MockClient((_) async => throw StateError('no call'))),
+      ),
+    );
+    await addRoundAndPick(tester, 'Новогодний вызов');
+    expect(fieldWithLabel('Участников на каждой картинке'), findsOneWidget);
+  });
+
   testWidgets('rejects invalid slug in create mode', (tester) async {
     await tester.pumpWidget(
       wrap(
